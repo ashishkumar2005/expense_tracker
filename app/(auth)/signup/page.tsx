@@ -1,3 +1,7 @@
 import { SignupForm } from "@/components/auth";
+
 export const metadata = { title: "Create account" };
-export default function Page() { return <SignupForm />; }
+
+export default function Page() {
+  return <SignupForm />;
+}

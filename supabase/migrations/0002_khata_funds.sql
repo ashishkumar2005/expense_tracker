@@ -1,26 +1,20 @@
--- ============================================================================
--- Khata Book, people, funds and smart filters.
--- Run AFTER 0001_schema.sql, once: Supabase > SQL Editor > New query > paste > Run.
--- Existing records are kept. People already named on transactions and loans are added for you.
--- ============================================================================
 begin;
 
--- ----------------------------------------------------------------- 22. parties
+-- parties
 create table public.parties (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   name text not null check (char_length(trim(name)) between 1 and 80),
   phone text not null default '' check (phone ~ '^(\+?[0-9]{10,15})?$'),
   notes text not null default '' check (char_length(notes) <= 500),
-  in_khata boolean not null default false,       -- listed in the Khata Book
+  in_khata boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (id, user_id)
 );
 create unique index parties_name_uq on public.parties (user_id, lower(name));
 
--- ------------------------------------------------------------------- 23. funds
--- Money kept apart by where it came from. It is still part of available cash.
+-- funds
 create table public.funds (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -33,16 +27,13 @@ create table public.funds (
 );
 create unique index funds_name_uq on public.funds (user_id, lower(name));
 
--- ----------------------------------------------------------- 24. khata_entries
+-- khata_entries
 create table public.khata_entries (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   party_id uuid not null,
   direction text not null check (direction in ('gave','got')),
   amount numeric(14,2) not null check (amount > 0),
-  -- cash:    money changed hands
-  -- credit:  goods or a service on credit. Counted as income or spending, and no cash moves
-  -- opening: an old balance from before this app. Changes only what is owed
   mode text not null default 'cash' check (mode in ('cash','credit','opening')),
   category_id uuid,
   payment_method text not null default 'UPI'
@@ -69,7 +60,7 @@ create table public.khata_entries (
 create index khata_party_ix on public.khata_entries (party_id, entry_date);
 create index khata_user_ix on public.khata_entries (user_id, entry_date);
 
--- ------------------------------------------------- new columns on existing tables
+-- new columns on existing tables
 alter table public.loans add column party_id uuid,
   add foreign key (party_id, user_id) references public.parties(id, user_id) on delete set null (party_id);
 alter table public.transactions add column party_id uuid, add column txn_time time, add column fund_id uuid, add column khata_id uuid,
@@ -80,7 +71,6 @@ create index transactions_party_ix on public.transactions (party_id) where party
 create index transactions_fund_ix on public.transactions (fund_id) where fund_id is not null;
 create index transactions_khata_ix on public.transactions (khata_id) where khata_id is not null;
 
--- Two new ledger types: money given to and got from people.
 alter table public.transactions drop column cash_effect;
 do $$ declare c text; begin
   select conname into c from pg_constraint where conrelid = 'public.transactions'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%liability_pay%' limit 1;
@@ -94,8 +84,7 @@ alter table public.transactions
   add column cash_effect numeric(14,2) generated always as (
     case when type in ('income','borrow','principal_in','saving_out','asset_sell','khata_in') then amount else -amount end) stored;
 
--- ============================================================ people by name
--- The name typed on an entry decides the person, so a client can never link someone else's record.
+-- people by name
 create or replace function app_private.party_for(p_user uuid, p_name text) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare v uuid; n text := trim(coalesce(p_name,''));
@@ -128,7 +117,7 @@ begin
   end if;
   if tg_op = 'INSERT' or new.person is distinct from old.person or (new.party_id is not null and new.party_id is distinct from old.party_id) then
     new.party_id := app_private.party_for(new.user_id, new.person);
-    new.person := coalesce((select name from public.parties where id = new.party_id), '');  -- the saved spelling
+    new.person := coalesce((select name from public.parties where id = new.party_id), '');
   end if;
   return new;
 end $$;
@@ -143,7 +132,6 @@ end $$;
 create trigger a_party before insert or update of counterparty, party_id on public.loans
   for each row execute function app_private.loan_party();
 
--- Renaming a person renames them everywhere. People with history cannot be deleted.
 create or replace function app_private.party_change() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -151,7 +139,7 @@ begin
     if new.name is distinct from old.name then
       update public.loans set counterparty = new.name where party_id = new.id;
       update public.transactions set person = new.name where party_id = new.id;
-      update public.khata_entries set party_id = party_id where party_id = new.id;  -- refreshes entry titles
+      update public.khata_entries set party_id = party_id where party_id = new.id;
     end if;
     return null;
   end if;
@@ -165,7 +153,7 @@ end $$;
 create trigger keep_names after update of name on public.parties for each row execute function app_private.party_change();
 create trigger keep_history before delete on public.parties for each row execute function app_private.party_change();
 
--- =============================================================== khata ledger
+-- khata ledger
 create or replace function app_private.check_khata() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare v_kind text;
@@ -196,7 +184,7 @@ begin
     new.entry_date, new.entry_time, new.payment_method, p.name, new.notes, new.id, new.fund_id, k || ':flow', true)
   on conflict (user_id, link_key) do update set title = excluded.title, person = excluded.person, amount = excluded.amount, type = excluded.type, txn_date = excluded.txn_date,
     txn_time = excluded.txn_time, payment_method = excluded.payment_method, notes = excluded.notes, fund_id = excluded.fund_id;
-  if new.mode = 'credit' then   -- the matching income or expense, so cash nets to zero
+  if new.mode = 'credit' then
     insert into public.transactions (user_id, created_by, title, amount, type, category_id, txn_date, txn_time, payment_method, person, notes, khata_id, link_key, is_private)
     values (new.user_id, new.user_id, (case when g then 'On credit to ' else 'On credit from ' end) || p.name, new.amount, case when g then 'income' else 'expense' end,
       new.category_id, new.entry_date, new.entry_time, new.payment_method, p.name, new.notes, new.id, k || ':value', true)
@@ -207,7 +195,6 @@ begin
 end $$;
 create trigger sync_ledger after insert or update on public.khata_entries for each row execute function app_private.sync_khata();
 
--- A fund can never pay out more than it received.
 create or replace function app_private.check_fund() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare v uuid; v_left numeric; v_name text;
@@ -231,7 +218,7 @@ create trigger touch before update on public.khata_entries for each row execute 
 create trigger audit after insert or update or delete on public.khata_entries for each row execute function app_private.audit();
 create trigger audit after insert or update or delete on public.funds for each row execute function app_private.audit();
 
--- ================================================================== functions
+-- functions
 create or replace function public.finance_bundle() returns jsonb
 language sql stable set search_path = '' as $$
   with me as (select auth.uid() id)
@@ -257,8 +244,6 @@ language sql stable set search_path = '' as $$
     'rollup', public.ledger_rollup(null, null, 'month'))
 $$;
 
--- One definition of "matches the filter", shared by the list and the charts.
--- `person` matches the name on the entry or the family member, so one choice finds both.
 create or replace function app_private.matching(p jsonb) returns setof public.transactions
 language sql stable set search_path = '' as $$
   select t.* from public.transactions t
@@ -279,7 +264,6 @@ language plpgsql stable set search_path = '' as $$
 declare v jsonb; v_sort text := coalesce(p->>'sort','date'); v_desc boolean := coalesce(p->>'dir','desc') <> 'asc';
 begin
   with hits as materialized (select * from app_private.matching(p)), page as (
-    -- the position is fixed here, because the joins below do not keep any order
     select h.*, row_number() over (order by
       case when v_sort = 'amount' and v_desc then amount end desc, case when v_sort = 'amount' and not v_desc then amount end asc,
       case when v_sort = 'title' and v_desc then lower(title) end desc, case when v_sort = 'title' and not v_desc then lower(title) end asc,
@@ -304,7 +288,7 @@ language sql stable set search_path = '' as $$
     from app_private.matching(p) group by 1,2,3,4,5,6) x
 $$;
 
--- =========================================================== privileges and RLS
+-- privileges and RLS
 revoke all on public.parties, public.funds, public.khata_entries from anon, authenticated;
 grant select, insert, update, delete on public.parties, public.funds, public.khata_entries to authenticated;
 grant all on public.parties, public.funds, public.khata_entries to service_role;
@@ -318,7 +302,6 @@ do $$ declare t text; begin
     execute format('create policy own_rows on public.%I for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()))', t);
   end loop; end $$;
 
--- Khata rows in the ledger belong to the triggers, like loan rows. Family never sees them, and cannot use your funds.
 drop policy read_ledger on public.transactions; drop policy insert_ledger on public.transactions;
 drop policy update_ledger on public.transactions; drop policy delete_ledger on public.transactions;
 create policy read_ledger on public.transactions for select to authenticated using (
@@ -343,7 +326,7 @@ create policy delete_ledger on public.transactions for delete to authenticated u
   loan_id is null and khata_id is null and (user_id = (select auth.uid())
     or (created_by = (select auth.uid()) and scope = 'family' and not is_private and app_private.has_family_access(user_id, true))));
 
--- ==================================================== link names already in use
+-- link names already in use
 update public.loans set party_id = null;
 update public.transactions set party_id = app_private.party_for(user_id, person) where person <> '' and party_id is null;
 update public.parties p set in_khata = true where exists (select 1 from public.loans l where l.party_id = p.id and l.party_type = 'person');

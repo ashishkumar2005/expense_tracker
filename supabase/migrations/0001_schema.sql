@@ -1,14 +1,3 @@
--- ============================================================================
--- Smart Family & Personal Finance Manager: complete database schema
--- Run once in Supabase: Dashboard > SQL Editor > New query > paste > Run.
--- Requires Postgres 15 or newer (every current Supabase project).
---
--- Core idea: `transactions` is a single cash ledger. Every rupee that enters or
--- leaves available cash is one row, and its `type` says whether it is real income
--- or expense, or only money changing form (a loan, a repayment, a savings transfer).
--- Ledger rows for loans and repayments are written by triggers, never by the app,
--- so a loan and its cash effect cannot disagree.
--- ============================================================================
 begin;
 
 create schema if not exists app_private;
@@ -21,7 +10,7 @@ language sql stable as $$ select (now() at time zone 'Asia/Kolkata')::date $$;
 create or replace function app_private.touch() returns trigger
 language plpgsql as $$ begin new.updated_at := now(); return new; end $$;
 
--- ---------------------------------------------------------------- 1. profiles
+-- profiles
 create table public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   username text not null unique check (username ~ '^[a-z][a-z0-9_]{2,23}$'),
@@ -30,7 +19,7 @@ create table public.profiles (
   updated_at timestamptz not null default now()
 );
 
--- ----------------------------------------------------------- 2. user_settings
+-- user_settings
 create table public.user_settings (
   user_id uuid primary key references auth.users(id) on delete cascade,
   opening_balance numeric(14,2) not null default 0,
@@ -52,7 +41,7 @@ create table public.user_settings (
   updated_at timestamptz not null default now()
 );
 
--- -------------------------------------------------------------- 3. categories
+-- categories
 create table public.categories (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -60,7 +49,7 @@ create table public.categories (
   kind text not null check (kind in ('income','expense')),
   icon text not null default 'circle',
   is_essential boolean not null default false,
-  system_key text,             -- set on categories the ledger itself depends on
+  system_key text,
   is_default boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -69,7 +58,7 @@ create table public.categories (
 );
 create unique index categories_name_uq on public.categories (user_id, kind, lower(name));
 
--- ---------------------------------------------------------- 4. family_members
+-- family_members
 create table public.family_members (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -81,7 +70,7 @@ create table public.family_members (
 );
 create unique index family_members_name_uq on public.family_members (user_id, lower(name));
 
--- ----------------------------------------------------------- 5. family_access
+-- family_access
 create table public.family_access (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
@@ -98,7 +87,7 @@ create table public.family_access (
 );
 create index family_access_member_ix on public.family_access (member_user_id, status);
 
--- ------------------------------------------------------------------- 6. loans
+-- loans
 create table public.loans (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -109,7 +98,7 @@ create table public.loans (
   principal numeric(14,2) not null check (principal > 0),
   prior_principal_paid numeric(14,2) not null default 0 check (prior_principal_paid >= 0),
   affects_cash boolean not null default true,
-  interest_rate numeric(8,4) check (interest_rate between 0 and 200),   -- null = not known
+  interest_rate numeric(8,4) check (interest_rate between 0 and 200),
   rate_period text not null default 'yearly' check (rate_period in ('yearly','monthly')),
   interest_type text not null default 'none' check (interest_type in ('none','simple','compound')),
   interest_method text not null default 'reducing' check (interest_method in ('reducing','flat')),
@@ -148,7 +137,7 @@ create table public.loans (
 );
 create index loans_user_ix on public.loans (user_id, direction, status);
 
--- --------------------------------------------------------- 7. loan_repayments
+-- loan_repayments
 create table public.loan_repayments (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -174,7 +163,7 @@ create table public.loan_repayments (
 create index loan_repayments_loan_ix on public.loan_repayments (loan_id, paid_on);
 create index loan_repayments_user_ix on public.loan_repayments (user_id, paid_on);
 
--- ---------------------------------------------------------- 8. loan_schedules
+-- loan_schedules
 create table public.loan_schedules (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -192,7 +181,7 @@ create table public.loan_schedules (
 );
 create index loan_schedules_user_ix on public.loan_schedules (user_id, due_date);
 
--- ---------------------------------------------------------- 9. loan_documents
+-- loan_documents
 create table public.loan_documents (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -208,7 +197,7 @@ create table public.loan_documents (
 );
 create index loan_documents_loan_ix on public.loan_documents (loan_id);
 
--- ---------------------------------------------------------- 10. savings_goals
+-- savings_goals
 create table public.savings_goals (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -229,7 +218,7 @@ create table public.savings_goals (
 );
 create index savings_goals_user_ix on public.savings_goals (user_id);
 
--- ----------------------------------------------------------------- 11. assets
+-- assets
 create table public.assets (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -245,7 +234,7 @@ create table public.assets (
 );
 create index assets_user_ix on public.assets (user_id);
 
--- ------------------------------------------------------------ 12. liabilities
+-- liabilities
 create table public.liabilities (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -261,7 +250,7 @@ create table public.liabilities (
 );
 create index liabilities_user_ix on public.liabilities (user_id);
 
--- ------------------------------------------------- 13. scheduled_transactions
+-- scheduled_transactions
 create table public.scheduled_transactions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -288,20 +277,20 @@ create table public.scheduled_transactions (
 );
 create index scheduled_user_ix on public.scheduled_transactions (user_id, is_active, next_date);
 
--- ----------------------------------------------- 14. transactions (the ledger)
+-- transactions (the ledger)
 create table public.transactions (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,   -- whose books
-  created_by uuid references auth.users(id) on delete set null,        -- who typed it
+  user_id uuid not null references auth.users(id) on delete cascade,
+  created_by uuid references auth.users(id) on delete set null,
   title text not null check (char_length(trim(title)) between 1 and 120),
   amount numeric(14,2) not null check (amount > 0),
   type text not null check (type in (
-    'income','expense',               -- real gains and spending
-    'lend','borrow',                  -- principal going out / coming in
-    'principal_in','principal_out',   -- principal returned to me / repaid by me
-    'saving_in','saving_out',         -- cash <-> savings goal
-    'asset_buy','asset_sell',         -- cash <-> tracked asset
-    'liability_pay')),                -- cash used to clear a tracked liability
+    'income','expense',
+    'lend','borrow',
+    'principal_in','principal_out',
+    'saving_in','saving_out',
+    'asset_buy','asset_sell',
+    'liability_pay')),
   cash_effect numeric(14,2) generated always as (
     case when type in ('income','borrow','principal_in','saving_out','asset_sell')
       then amount else -amount end) stored,
@@ -313,7 +302,7 @@ create table public.transactions (
   family_member_id uuid,
   person text not null default '' check (char_length(person) <= 80),
   notes text not null default '' check (char_length(notes) <= 1000),
-  is_private boolean not null default false,   -- hidden from everyone with family access
+  is_private boolean not null default false,
   attachment_path text,
   attachment_name text,
   loan_id uuid,
@@ -321,8 +310,8 @@ create table public.transactions (
   goal_id uuid,
   asset_id uuid,
   liability_id uuid,
-  link_key text,                               -- identifies rows owned by the loan triggers
-  request_id uuid,                             -- idempotency key from the form
+  link_key text,
+  request_id uuid,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (user_id, link_key),
@@ -347,22 +336,22 @@ create index transactions_loan_ix on public.transactions (loan_id) where loan_id
 create index transactions_goal_ix on public.transactions (goal_id) where goal_id is not null;
 create index transactions_family_ix on public.transactions (user_id, txn_date) where scope = 'family' and not is_private;
 
--- ---------------------------------------------------------------- 15. budgets
+-- budgets
 create table public.budgets (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   month date not null check (extract(day from month) = 1),
   scope text not null default 'all' check (scope in ('all','personal','family')),
-  category_id uuid,                              -- null = overall budget
+  category_id uuid,
   amount numeric(14,2) not null check (amount > 0),
-  repeats boolean not null default true,         -- carries into later months until replaced
+  repeats boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique nulls not distinct (user_id, month, scope, category_id),
   foreign key (category_id, user_id) references public.categories(id, user_id) on delete cascade
 );
 
--- ---------------------------------------------------- 16/17. monthly snapshots
+-- monthly snapshots
 create table public.net_worth_snapshots (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -387,7 +376,7 @@ create table public.financial_health_snapshots (
   unique (user_id, month)
 );
 
--- ---------------------------------------------------------- 18. notifications
+-- notifications
 create table public.notifications (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -404,7 +393,7 @@ create table public.notifications (
 );
 create index notifications_user_ix on public.notifications (user_id, is_read, created_at desc);
 
--- -------------------------------------------------------------- 19. audit_log
+-- audit_log
 create table public.audit_log (
   id bigint generated always as identity primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -418,7 +407,7 @@ create table public.audit_log (
 );
 create index audit_log_user_ix on public.audit_log (user_id, created_at desc);
 
--- ----------------------------------- 20/21. server-only tables (no RLS policies)
+-- server-only tables (no RLS policies)
 create table public.account_recovery (
   user_id uuid primary key references auth.users(id) on delete cascade,
   code_hash text not null,
@@ -430,7 +419,7 @@ create table public.rate_limits (
   hits int not null default 1
 );
 
--- ============================================================ updated_at triggers
+-- updated_at triggers
 do $$ declare t text; begin
   foreach t in array array['profiles','user_settings','categories','family_members','family_access','loans',
     'loan_repayments','loan_schedules','loan_documents','savings_goals','assets','liabilities',
@@ -438,7 +427,7 @@ do $$ declare t text; begin
   loop execute format('create trigger touch before update on public.%I for each row execute function app_private.touch()', t);
   end loop; end $$;
 
--- ================================================================= new accounts
+-- new accounts
 create or replace function app_private.seed_categories(p_user uuid) returns void
 language sql security definer set search_path = '' as $$
   insert into public.categories (user_id, name, kind, icon, is_essential, system_key, is_default)
@@ -482,7 +471,7 @@ end $$;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function app_private.handle_new_user();
 
--- ================================================================ access helper
+-- access helper
 create or replace function app_private.has_family_access(p_owner uuid, p_write boolean default false) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.family_access a
@@ -490,7 +479,7 @@ language sql stable security definer set search_path = '' as $$
       and a.status = 'active' and (not p_write or a.role = 'contributor'))
 $$;
 
--- ========================================================== transaction checks
+-- transaction checks
 create or replace function app_private.check_transaction() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare v_kind text;
@@ -513,7 +502,6 @@ end $$;
 create trigger check_row before insert or update on public.transactions
   for each row execute function app_private.check_transaction();
 
--- Savings can never go negative; asset and liability values follow their transfers.
 create or replace function app_private.apply_transfer() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare v_goal uuid; v_left numeric;
@@ -547,7 +535,7 @@ end $$;
 create trigger apply_transfer after insert or update or delete on public.transactions
   for each row execute function app_private.apply_transfer();
 
--- ================================================================== loan ledger
+-- loan ledger
 create or replace function app_private.put_ledger(
   l public.loans, p_key text, p_type text, p_amount numeric, p_date date, p_title text,
   p_method text, p_category text, p_repayment uuid) returns void
@@ -574,13 +562,11 @@ begin
          excluded.payment_method, excluded.scope, excluded.family_member_id, excluded.person);
 end $$;
 
--- Rebuilds every ledger row and the status of one loan from the loan and its repayments.
 create or replace function app_private.sync_loan(p_loan uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare l public.loans; r public.loan_repayments; v_paid numeric; v_status text; v_given boolean;
 begin
   select * into l from public.loans where id = p_loan for update;
-  -- nothing to rebuild once the loan is gone, or while the whole account is being deleted
   if not found or not exists (select 1 from auth.users where id = l.user_id) then return; end if;
   v_given := l.direction = 'given';
   select coalesce(sum(principal_component),0) into v_paid from public.loan_repayments where loan_id = l.id;
@@ -637,7 +623,7 @@ end $$;
 create trigger sync_ledger after insert or update or delete on public.loan_repayments
   for each row execute function app_private.on_repayment_change();
 
--- ======================================================================= audit
+-- audit
 create or replace function app_private.audit() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare v_old jsonb := case when tg_op <> 'INSERT' then to_jsonb(old) end;
@@ -645,7 +631,6 @@ declare v_old jsonb := case when tg_op <> 'INSERT' then to_jsonb(old) end;
         v_user uuid := coalesce(v_new, v_old)->>'user_id';
 begin
   if tg_op = 'UPDATE' and v_old - 'updated_at' = v_new - 'updated_at' then return null; end if;
-  -- while an account is being deleted there is nobody left to keep history for
   if not exists (select 1 from auth.users where id = v_user) then return null; end if;
   insert into public.audit_log (user_id, actor_id, table_name, record_id, action, old_data, new_data)
   values (v_user, auth.uid(), tg_table_name, (coalesce(v_new, v_old)->>'id')::uuid, tg_op, v_old, v_new);
@@ -656,8 +641,7 @@ do $$ declare t text; begin
   loop execute format('create trigger audit after insert or update or delete on public.%I for each row execute function app_private.audit()', t);
   end loop; end $$;
 
--- =================================================== functions the app may call
--- All run as the signed-in user (RLS applies) unless marked "security definer".
+-- functions the app may call
 
 create or replace function app_private.write_schedule(p_loan uuid, p_rows jsonb) returns void
 language plpgsql set search_path = '' as $$
@@ -684,7 +668,7 @@ begin
       n.emi_amount, n.start_date, n.first_due_date, n.end_date, n.custom_schedule, n.processing_fee, n.additional_charges, n.prepayment_charge_pct,
       n.late_fee, n.purpose, n.payment_method, n.scope, n.family_member_id, n.notes, n.request_id)
     on conflict (user_id, request_id) do nothing returning id into v_id;
-    if v_id is null then  -- the same form was submitted twice
+    if v_id is null then
       select id into v_id from public.loans where user_id = auth.uid() and request_id = n.request_id; return v_id;
     end if;
   else
@@ -738,7 +722,6 @@ begin
   perform app_private.write_schedule(p_loan, p_schedule);
 end $$;
 
--- Totals grouped by day or month. One JSON value, so no row limit applies.
 create or replace function public.ledger_rollup(p_from date default null, p_to date default null, p_grain text default 'month')
 returns jsonb language sql stable set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('d', d, 'type', type, 'cat', category_id, 'scope', scope,
@@ -750,7 +733,6 @@ returns jsonb language sql stable set search_path = '' as $$
     group by 1,2,3,4,5,6) x
 $$;
 
--- Everything the calculations need, in one round trip and only for the signed-in user.
 create or replace function public.finance_bundle() returns jsonb
 language sql stable set search_path = '' as $$
   with me as (select auth.uid() id)
@@ -771,7 +753,6 @@ language sql stable set search_path = '' as $$
     'rollup', public.ledger_rollup(null, null, 'month'))
 $$;
 
--- Filtered transaction list with totals for the whole filter, not just the page.
 create or replace function public.search_transactions(p jsonb, p_limit int default 25, p_offset int default 0) returns jsonb
 language plpgsql stable set search_path = '' as $$
 declare v jsonb; v_sort text := coalesce(p->>'sort','date'); v_desc boolean := coalesce(p->>'dir','desc') <> 'asc'; q text := lower(coalesce(p->>'q',''));
@@ -815,7 +796,6 @@ begin
   delete from public.categories where id = p_id and user_id = auth.uid();
 end $$;
 
--- A goal with history is closed (its money returns to cash); an unused one is removed.
 create or replace function public.close_goal(p_id uuid) returns text
 language plpgsql set search_path = '' as $$
 declare v_left numeric; v_name text; v_scope text;
@@ -891,7 +871,6 @@ $$;
 create or replace function public.revoke_my_session(p_id uuid) returns void
 language sql security definer set search_path = '' as $$ delete from auth.sessions where id = p_id and user_id = auth.uid() $$;
 
--- p_keep = null signs the person out everywhere
 create or replace function public.revoke_sessions(p_user uuid, p_keep uuid) returns void
 language sql security definer set search_path = '' as $$
   delete from auth.sessions where user_id = p_user and (p_keep is null or id <> p_keep) $$;
@@ -909,7 +888,7 @@ begin
   return v <= p_max;
 end $$;
 
--- =========================================================== privileges and RLS
+-- privileges and RLS
 revoke all on all tables in schema public from anon;
 revoke all on all tables in schema public from authenticated;
 revoke all on all functions in schema public from public, anon;
@@ -941,7 +920,6 @@ grant update (role, family_member_id) on public.family_access to authenticated;
 do $$ declare t text; begin
   for t in select tablename from pg_tables where schemaname = 'public' loop
     execute format('alter table public.%I enable row level security', t); end loop;
-  -- plain "only my rows" tables
   foreach t in array array['loans','loan_repayments','loan_schedules','loan_documents','budgets','savings_goals','assets',
     'liabilities','scheduled_transactions','notifications','net_worth_snapshots','financial_health_snapshots','user_settings']
   loop execute format('create policy own_rows on public.%I for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()))', t);
@@ -972,7 +950,6 @@ do $$ declare t text; begin
 create policy delete_own on public.family_members for delete to authenticated using (user_id = (select auth.uid()));
 create policy delete_own on public.categories for delete to authenticated using (user_id = (select auth.uid()) and system_key is null);
 
--- Ledger: owners see everything of theirs; family sees only shared family income and expenses.
 create policy read_ledger on public.transactions for select to authenticated using (
   user_id = (select auth.uid())
   or (scope = 'family' and not is_private and loan_id is null and type in ('income','expense') and app_private.has_family_access(user_id)));
@@ -995,7 +972,7 @@ create policy delete_ledger on public.transactions for delete to authenticated u
   loan_id is null and (user_id = (select auth.uid())
     or (created_by = (select auth.uid()) and scope = 'family' and not is_private and app_private.has_family_access(user_id, true))));
 
--- ============================================================= private file storage
+-- private file storage
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('documents','documents', false, 4194304, array['application/pdf','image/jpeg','image/png','image/webp'])
 on conflict (id) do nothing;
