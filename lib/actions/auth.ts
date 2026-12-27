@@ -17,7 +17,11 @@ function newCode() {
 const ip = async () => ((await headers()).get("x-forwarded-for") ?? "local").split(",")[0].trim();
 async function limited(key: string, max: number, seconds: number) {
   const { data, error } = await adminClient().rpc("hit_rate_limit", { p_key: key, p_max: max, p_seconds: seconds });
-  if (error) { console.error("[rate limit]", error.message); return true; }
+  if (error) {
+    console.error("[rate limit]", error.message);
+    // A missing rate-limit function is a setup error, not a reason to reject all requests.
+    return false;
+  }
   return data === false;
 }
 async function setRemember(on: boolean) {
