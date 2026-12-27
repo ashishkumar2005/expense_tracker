@@ -19,6 +19,6 @@ export async function reportXlsx(r: Report): Promise<Buffer> {
   if (r.repayments.length) add("Repayments", [h(["Date", "Loan", "Direction", "Principal", "Interest", "Charges", "Total"]), ...r.repayments.map((x) => [d(x.paid_on), t(x.loan), t(x.direction === "given" ? "Received" : "Paid"), m(x.principal_component), m(x.interest_component), m(x.charges_component), m(x.amount)])], [14, 26, 12, 16, 16, 16, 16]);
   if (r.insights.length) add("Insights", [h(["Insight"]), ...r.insights.map((x) => [t(x)]), [t("Estimates from your own records. Educational guidance, not professional advice.")]], [130]);
   const [head, ...body] = txnRows(r.transactions);
-  add("Transactions", [h(head as string[]), ...body.map((row) => row.map((c, i) => (i === 0 ? d(c as string) : typeof c === "number" ? m(c) : t(c))))], [14, 34, 18, 22, 16, 16, 16, 12, 16, 18, 34]);
+  add("Transactions", [h(head as string[]), ...body.map((row) => row.map((c, i) => (i === 0 ? d(c as string) : typeof c === "number" ? m(c) : t(c))))], [14, 34, 18, 22, 16, 16, 16, 12, 16, 18, 34, 10, 20]);
   return (await writeXlsxFile(sheets as never).toBuffer()) as Buffer;
 }

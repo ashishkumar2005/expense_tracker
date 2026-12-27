@@ -1,9 +1,10 @@
 import { addMonths, monthEnd, monthStart, type ISODate } from "./dates";
 import { loanState, type LoanState } from "./loan";
 import { round2, sum } from "./money";
+import { duePieces, khataBalances } from "./khata";
 import type { Finance, Loan, RollupRow, Scope } from "./types";
 
-const INFLOW = new Set(["income", "borrow", "principal_in", "saving_out", "asset_sell"]);
+const INFLOW = new Set(["income", "borrow", "principal_in", "saving_out", "asset_sell", "khata_in"]);
 export const signed = (r: Pick<RollupRow, "type" | "total">) => (INFLOW.has(r.type) ? r.total : -r.total);
 
 export type LoanWithState = Loan & { st: LoanState };
@@ -55,6 +56,8 @@ export function positionAt(f: Finance, at: ISODate = f.today): Position {
     const left = l.principal - l.prior_principal_paid - sum(f.repayments.filter((r) => r.loan_id === l.id && r.paid_on <= at).map((r) => r.principal_component));
     if (l.direction === "given") receivable += left; else payable += left;
   }
+  const khata = khataBalances(f, at);
+  receivable += khata.get; payable += khata.give;
   // Manual items only hold today's value; past months use the snapshot saved at the time.
   const snap = month < monthStart(f.today) ? f.snapshots.find((s) => s.month === month) : undefined;
   const manualAssets = snap ? snap.manual_assets : sum(f.assets.filter((a) => a.as_of <= at).map((a) => a.value));
@@ -65,7 +68,7 @@ export function positionAt(f: Finance, at: ISODate = f.today): Position {
 }
 /** First month with anything recorded, so charts do not start with months of zeros. */
 export function firstActivity(f: Finance): ISODate {
-  const d = [...f.rollup.map((r) => r.d), ...f.loans.map((l) => l.start_date), ...f.assets.map((a) => a.as_of), ...f.liabilities.map((a) => a.as_of), ...f.goals.map((g) => g.started_on)].sort()[0];
+  const d = [...f.rollup.map((r) => r.d), ...f.loans.map((l) => l.start_date), ...f.assets.map((a) => a.as_of), ...f.liabilities.map((a) => a.as_of), ...f.goals.map((g) => g.started_on), ...f.khata.map((k) => k.entry_date)].sort()[0];
   return d ? monthStart(d) : monthStart(f.today);
 }
 export function netWorthSeries(f: Finance, n: number) {
@@ -80,9 +83,12 @@ export function netWorthBreakdown(f: Finance) {
   const a = new Map<string, number>(), b = new Map<string, number>();
   if (p.cash) a.set("Available cash", p.cash);
   if (p.savings) a.set("Savings goals", p.savings);
-  if (p.receivable) a.set("Money lent", p.receivable);
+  const k = khataBalances(f, f.today), lent = round2(p.receivable - k.get);
+  if (lent) a.set("Money lent", lent);
+  if (k.get) a.set("Khata: you will get", k.get);
   for (const x of f.assets) if (x.value) group(a, ASSET_KINDS[x.kind] ?? "Other assets", x.value);
   for (const l of withStates(f)) if (l.direction === "taken" && l.st.outstanding) group(b, l.party_type === "person" ? "Borrowed from people" : "Bank and institution loans", l.st.outstanding);
+  if (k.give) b.set("Khata: you will give", k.give);
   for (const x of f.liabilities) if (x.amount) group(b, LIABILITY_KINDS[x.kind] ?? "Other debt", x.amount);
   return { position: p, assets: [...a].map(([name, value]) => ({ name, value })), liabilities: [...b].map(([name, value]) => ({ name, value })) };
 }
@@ -115,9 +121,11 @@ export function goalPlan(g: Finance["goals"][number], today: ISODate) {
 }
 /** Payments expected between two dates: loan instalments on both sides, and scheduled items. */
 export function upcoming(f: Finance, from: ISODate, to: ISODate) {
-  const out: { date: ISODate; title: string; amount: number; kind: "emi" | "receivable" | "scheduled"; inflow: boolean; id: string; overdue: boolean }[] = [];
+  const out: { date: ISODate; title: string; amount: number; kind: "emi" | "receivable" | "scheduled" | "khata"; inflow: boolean; id: string; overdue: boolean }[] = [];
   for (const l of withStates(f)) for (const r of l.st.rows) if (r.status !== "paid" && r.date >= from && r.date <= to)
     out.push({ date: r.date, title: l.title, amount: round2(r.amount - r.paid), kind: l.direction === "taken" ? "emi" : "receivable", inflow: l.direction === "given", id: l.id, overdue: r.date < f.today });
+  for (const d of duePieces(f)) if (d.source === "khata" && d.due! >= from && d.due! <= to)
+    out.push({ date: d.due!, title: d.name, amount: d.left, kind: "khata", inflow: d.side === "get", id: d.party_id, overdue: d.due! < f.today });
   for (const s of f.scheduled) if (s.is_active && s.next_date >= from && s.next_date <= to)
     out.push({ date: s.next_date, title: s.title, amount: s.amount, kind: "scheduled", inflow: s.type === "income", id: s.id, overdue: s.next_date < f.today });
   return out.sort((a, b) => a.date.localeCompare(b.date));

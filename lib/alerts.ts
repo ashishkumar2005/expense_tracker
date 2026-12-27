@@ -1,5 +1,6 @@
 import { addDays, addMonths, formatDay, monthEnd, monthStart } from "./finance/dates";
 import { healthAt } from "./finance/health";
+import { dueLabel, duePieces, reminders } from "./finance/khata";
 import { inr } from "./finance/money";
 import { budgetsFor, positionAt, withStates } from "./finance/position";
 import type { Finance } from "./finance/types";
@@ -18,6 +19,14 @@ export function buildAlerts(f: Finance): Alert[] {
       title: taken ? `${l.title}: payment due ${formatDay(r.date)}` : `${l.counterparty} should repay you by ${formatDay(r.date)}`, body: `${inr(r.amount - r.paid)} for instalment ${r.no}.` });
     if (!l.st.rows.length && l.end_date && l.end_date >= f.today && l.end_date <= horizon) out.push({ kind: taken ? "emi" : "loan", severity: "info", href, dedupe_key: `due:${l.id}:${l.end_date}`,
       title: `${l.title}: final date ${formatDay(l.end_date)}`, body: `${inr(l.st.outstanding + l.st.interestDue)} is still open.` });
+  }
+  if (s.emi_reminders) {
+    const r = reminders(duePieces(f).filter((p) => p.source === "khata"), f.today);
+    for (const x of [...r.overdue, ...r.today, ...r.upcoming.filter((u) => u.due <= horizon)]) {
+      const late = x.days < 0, get = x.side === "get";
+      out.push({ kind: late ? "overdue" : "loan", severity: late ? "critical" : x.days === 0 ? "warning" : "info", href: `/khata/${x.party_id}`, dedupe_key: `khata:${x.party_id}:${x.side}:${late ? "late:" : ""}${x.due}`,
+        title: get ? `${x.name} owes you ${inr(x.amount)}` : `You owe ${x.name} ${inr(x.amount)}`, body: `${late ? `Was due ${formatDay(x.due)}` : dueLabel(x.days)}. Open the khata to ${get ? "send a reminder" : "record the payment"}.` });
+    }
   }
   if (s.scheduled_alerts) for (const x of f.scheduled) if (x.is_active && x.next_date <= addDays(f.today, 3)) out.push({ kind: "scheduled", severity: x.next_date < f.today ? "warning" : "info",
     href: "/transactions/scheduled", dedupe_key: `sched:${x.id}:${x.next_date}`, title: `${x.title} ${x.next_date < f.today ? "was" : "is"} due ${formatDay(x.next_date)}`, body: `${inr(x.amount)}. Mark it as paid once done.` });

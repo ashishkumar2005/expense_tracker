@@ -12,7 +12,7 @@ import { Dialog, Menu } from "./ui/dialog";
 import { useApp } from "./forms/kit";
 
 export const NAV = [
-  ["/dashboard", "Dashboard", L.LayoutDashboard], ["/transactions", "Transactions", L.ArrowLeftRight], ["/loans", "Loans", L.Landmark], ["/family", "Family", L.Users], ["/budgets", "Budgets", L.ChartPie], ["/goals", "Savings & Goals", L.PiggyBank], ["/net-worth", "Net Worth", L.Scale],
+  ["/dashboard", "Dashboard", L.LayoutDashboard], ["/transactions", "Transactions", L.ArrowLeftRight], ["/loans", "Loans", L.Landmark], ["/khata", "Khata Book", L.NotebookPen], ["/funds", "Funds", L.Wallet], ["/family", "Family", L.Users], ["/budgets", "Budgets", L.ChartPie], ["/goals", "Savings & Goals", L.PiggyBank], ["/net-worth", "Net Worth", L.Scale],
   ["/calculator", "Loan Calculator", L.Calculator], ["/health", "Financial Health", L.HeartPulse], ["/advisor", "AI Financial Advisor", L.Sparkles], ["/calendar", "Calendar", L.CalendarDays], ["/reports", "Reports", L.FileText], ["/notifications", "Notifications", L.Bell], ["/settings", "Settings", L.Settings],
 ] as const;
 export const Logo = () => <span className="flex items-center gap-2.5 font-semibold"><span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground"><svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M7 5h10M7 9.5h10M7 5h3.5a4.5 4.5 0 0 1 0 9H7l7 6" /></svg></span>{APP_NAME}</span>;
@@ -25,7 +25,7 @@ function Links({ unread, onGo }: { unread: number; onGo?: () => void }) {
 }
 export function Shell({ children, unread, name, username }: { children: React.ReactNode; unread: number; name: string; username: string }) {
   const { open } = useApp(), path = usePathname(), { resolvedTheme, setTheme } = useTheme(), [nav, setNav] = useState(false);
-  const add = [{ label: "Expense", icon: <L.ArrowUpRight />, onSelect: () => open({ kind: "txn", type: "expense" }) }, { label: "Income", icon: <L.ArrowDownLeft />, onSelect: () => open({ kind: "txn", type: "income" }) }, { label: "Repayment", icon: <L.CircleCheck />, onSelect: () => open({ kind: "repay" }) }, null,
+  const add = [{ label: "Expense", icon: <L.ArrowUpRight />, onSelect: () => open({ kind: "txn", type: "expense" }) }, { label: "Income", icon: <L.ArrowDownLeft />, onSelect: () => open({ kind: "txn", type: "income" }) }, { label: "You gave (Khata)", icon: <L.NotebookPen />, onSelect: () => open({ kind: "khata", direction: "gave" }) }, { label: "You got (Khata)", icon: <L.NotebookPen />, onSelect: () => open({ kind: "khata", direction: "got" }) }, null, { label: "Loan repayment", icon: <L.CircleCheck />, onSelect: () => open({ kind: "repay" }) },
     { label: "Money I lend", icon: <L.HandCoins />, onSelect: () => open({ kind: "loan", direction: "given" }) }, { label: "Money I borrow", icon: <L.Landmark />, onSelect: () => open({ kind: "loan", direction: "taken" }) }, { label: "Scheduled payment", icon: <L.CalendarClock />, onSelect: () => open({ kind: "scheduled" }) }];
   const tab = (href: string, label: string, I: L.LucideIcon) => <Link href={href} aria-current={path.startsWith(href) ? "page" : undefined} className={cn("flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-muted-foreground", path.startsWith(href) && "text-primary")}><I className="size-5" aria-hidden />{label}</Link>;
   return <div className="min-h-dvh lg:pl-60">
@@ -42,7 +42,7 @@ export function Shell({ children, unread, name, username }: { children: React.Re
     <nav aria-label="Quick" className="no-print fixed inset-x-0 bottom-0 z-30 flex h-16 border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden">
       {tab("/dashboard", "Home", L.LayoutDashboard)}{tab("/transactions", "Money", L.ArrowLeftRight)}
       <div className="flex flex-1 items-center justify-center"><Menu trigger={<button aria-label="Add" className="grid size-12 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg"><L.Plus className="size-6" /></button>} items={add} /></div>
-      {tab("/loans", "Loans", L.Landmark)}<button onClick={() => setNav(true)} className="flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-muted-foreground"><L.Menu className="size-5" aria-hidden />More</button></nav>
+      {tab("/khata", "Khata", L.NotebookPen)}<button onClick={() => setNav(true)} className="flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-muted-foreground"><L.Menu className="size-5" aria-hidden />More</button></nav>
     <Dialog open={nav} onOpenChange={setNav} title="Menu"><nav aria-label="All pages"><Links unread={unread} onGo={() => setNav(false)} /></nav></Dialog>
   </div>;
 }

@@ -6,7 +6,9 @@ import { effectiveRate, simulate, simulatePayoff } from "@/lib/finance/simulate"
 import { budgetsFor, goalPlan, netWorthBreakdown, positionAt, upcoming } from "@/lib/finance/position";
 import { healthAt } from "@/lib/finance/health";
 import { advise } from "@/lib/finance/advisor";
-import type { Finance, Loan, Repayment, RollupRow } from "@/lib/finance/types";
+import { buildAlerts } from "@/lib/alerts";
+import { accountOf, dueLabel, khataSummary, reminders, reminderText, waNumber } from "@/lib/finance/khata";
+import type { Finance, KhataEntry, Party, Loan, Repayment, RollupRow } from "@/lib/finance/types";
 
 const loan = (o: Partial<Loan> = {}): Loan => ({
   id: "L", direction: "taken", title: "Loan", counterparty: "Bank", party_type: "bank", affects_cash: true, processing_fee: 0, additional_charges: 0,
@@ -183,7 +185,7 @@ const fin = (o: Partial<Finance> = {}): Finance => ({
   today: "2026-06-15",
   settings: { opening_balance: 10000, financial_year_start: 4, default_payment_method: "UPI", default_scope: "personal", emi_reminders: true, emi_reminder_days: 5, budget_alerts: true, savings_alerts: true, scheduled_alerts: true, health_alerts: true, ai_consent: false, dismissed: [], derived_at: null },
   categories: [cat("food", "Food", true), cat("shop", "Shopping", false), cat("emi", "EMI / Loans", true, "expense", "emi_loans"), cat("sal", "Salary", false, "income")],
-  members: [], loans: [], repayments: [], goals: [], budgets: [], assets: [], liabilities: [], scheduled: [], snapshots: [], rollup: [], ...o,
+  members: [], parties: [], khata: [], funds: [], loans: [], repayments: [], goals: [], budgets: [], assets: [], liabilities: [], scheduled: [], snapshots: [], rollup: [], ...o,
 });
 
 describe("position: no double counting", () => {
@@ -202,6 +204,59 @@ describe("position: no double counting", () => {
     const b = netWorthBreakdown(f);
     expect(sum(b.assets.map((x) => x.value))).toBe(b.position.assets);
     expect(sum(b.liabilities.map((x) => x.value))).toBe(b.position.liabilities);
+  });
+});
+
+const P = (id: string, name: string): Party => ({ id, name, phone: "", notes: "", in_khata: true });
+const K = (party_id: string, direction: "gave" | "got", amount: number, entry_date: string, o: Partial<KhataEntry> = {}): KhataEntry => ({ id: Math.random().toString(36), party_id, direction, amount, mode: "cash", category_id: null, payment_method: "UPI", entry_date, entry_time: null, due_date: null, notes: "", attachment_path: null, attachment_name: null, fund_id: null, created_at: entry_date, ...o });
+describe("khata book", () => {
+  const parties = [P("a", "Amit"), P("b", "Bela")];
+  const khata = [K("a", "gave", 5000, "2026-05-01", { due_date: "2026-06-10" }), K("a", "gave", 2000, "2026-06-01", { due_date: "2026-06-20", category_id: "food" }), K("a", "got", 3000, "2026-06-05"), K("b", "got", 900, "2026-06-15", { due_date: "2026-06-15", payment_method: "Cash" })];
+  const f = fin({ parties, khata });
+  it("keeps a running balance and settles the oldest dues first", () => {
+    const a = accountOf(f, parties[0]);
+    expect(a.lines.map((l) => l.balance)).toEqual([5000, 7000, 4000]);
+    expect(a.pieces.map((p) => p.left)).toEqual([2000, 2000]);
+    expect(a).toMatchObject({ balance: 4000, overdue: 2000, settled: false });
+  });
+  it("totals who owes whom, and what is late", () => {
+    expect(khataSummary(f, {})).toMatchObject({ get: 4000, give: 900, net: 3100, overdue: 2000, overduePeople: 1 });
+  });
+  it("filters by period, person, category and payment mode", () => {
+    expect(khataSummary(f, { from: "2026-06-01", to: "2026-06-30" })).toMatchObject({ get: 2000, give: 900, overdue: 0, gave: 2000, got: 3900 });
+    expect(khataSummary(f, { person: "bela" })).toMatchObject({ get: 0, give: 900 });
+    expect(khataSummary(f, { category: "food" }).get).toBe(2000);
+    expect(khataSummary(f, { method: "Cash" })).toMatchObject({ get: 0, give: 900 });
+  });
+  it("groups reminders into overdue, today and the next seven days", () => {
+    const r = reminders(khataSummary(f, {}).pieces, f.today);
+    expect([r.overdue.length, r.today.length, r.upcoming.length]).toEqual([1, 1, 1]);
+    expect(r.overdue[0]).toMatchObject({ amount: 2000, days: -5 });
+    expect(dueLabel(-5)).toBe("5 days overdue");
+  });
+  it("marks a zero balance as settled and keeps its history", () => {
+    const a = accountOf(fin({ parties, khata: [...khata, K("a", "got", 4000, "2026-06-14")] }), parties[0]);
+    expect(a).toMatchObject({ balance: 0, settled: true, overdue: 0 }); expect(a.lines).toHaveLength(4);
+  });
+  it("turns an overpayment into money you owe back", () => {
+    const a = accountOf(fin({ parties, khata: [K("a", "gave", 100, "2026-06-01"), K("a", "got", 150, "2026-06-02")] }), parties[0]);
+    expect(a.balance).toBe(-50); expect(a.pieces).toMatchObject([{ side: "give", left: 50 }]);
+  });
+  it("shows a loan with the same person once, and leaves bank loans out", () => {
+    const l = loan({ id: "x", direction: "given", counterparty: "Amit", party_type: "person", principal: 10000, interest_type: "none", repayment_frequency: "one_time", start_date: "2026-04-01", end_date: "2026-06-01" });
+    const g = fin({ parties: [...parties, { ...P("c", "Bank"), in_khata: false }], khata, loans: [l, loan({ id: "y" })], repayments: [rep({ loan_id: "x", amount: 4000, principal_component: 4000, paid_on: "2026-05-01" })] }), s = khataSummary(g, {});
+    expect(s.accounts).toHaveLength(2); expect(s).toMatchObject({ get: 10000, give: 900, overdue: 8000 });
+    expect(positionAt(g).receivable).toBe(10000); // the same rupees, counted once
+  });
+  it("feeds net worth, the calendar and alerts", () => {
+    const g = fin({ parties, khata, rollup: [row("2026-06-01", "khata_out", 7000), row("2026-06-01", "khata_in", 3900)] });
+    expect(positionAt(g)).toMatchObject({ cash: 6900, receivable: 4000, payable: 900, netWorth: 10000 });
+    expect(upcoming(g, "2026-06-01", "2026-06-30").map((u) => [u.date, u.amount])).toEqual([["2026-06-10", 2000], ["2026-06-15", 900], ["2026-06-20", 2000]]);
+    expect(buildAlerts(g).filter((a) => a.dedupe_key.startsWith("khata")).map((a) => a.kind)).toEqual(["overdue", "loan", "loan"]);
+  });
+  it("prepares WhatsApp numbers and messages", () => {
+    expect([waNumber("98765 43210"), waNumber("+91 98765-43210"), waNumber("098765 43210"), waNumber("")]).toEqual(["919876543210", "919876543210", "919876543210", ""]);
+    expect(reminderText("Amit", "₹2,000", "10 Jun 2026", true, "Asha")).toBe("Hi Amit, a reminder that ₹2,000 is pending and was due on 10 Jun 2026. Please pay when you can. Thank you, Asha.");
   });
 });
 

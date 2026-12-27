@@ -4,9 +4,12 @@ import PDF from "pdfkit";
 import { APP_NAME, APP_TAGLINE } from "./config";
 import { formatDate, formatMonth, todayIST } from "./finance/dates";
 import { inr } from "./finance/money";
-import type { Loan, Repayment } from "./finance/types";
+import type { Account } from "./finance/khata";
+import { formatTime } from "./people";
+import type { TxnRow } from "./data";
+import type { Category, Fund, Loan, Repayment } from "./finance/types";
 import type { Report } from "./report";
-const INK = "#1b1e2e", SOFT = "#5b6176", LINE = "#e3e5ec", BRAND = "#4355c7", BLUE = "#257de0", ORANGE = "#f47230", L = 44, W = 595.28 - 88, BOTTOM = 780;
+const INK = "#1b1e2e", SOFT = "#5b6176", LINE = "#e3e5ec", BRAND = "#4355c7", BLUE = "#5cc98a", ORANGE = "#e2645e", L = 44, W = 595.28 - 88, BOTTOM = 780;
 const font = (n: string) => path.join(process.cwd(), "assets", "fonts", n);
 
 class Sheet {
@@ -44,7 +47,7 @@ export async function reportPdf(r: Report, only?: "insights"): Promise<Buffer> {
     r.series.forEach((x, i) => { const c = L + step * (i + 0.5); if (x.income) s.d.rect(c - bw - 0.75, y0 - (x.income / max) * h, bw, (x.income / max) * h).fill(BLUE); if (x.expense) s.d.rect(c + 0.75, y0 - (x.expense / max) * h, bw, (x.expense / max) * h).fill(ORANGE); s.text(x.label, c - step / 2, y0 + 5, { size: 7, color: SOFT, width: step, align: "center", clip: true }); });
     s.text(`Highest bar: ${inr(max)}`, L + W - 160, s.y - 16, { size: 7.5, color: SOFT, width: 160, align: "right", clip: true }); s.y = y0 + 20; s.d.rect(L, s.y, 7, 7).fill(BLUE); s.text("Income", L + 11, s.y - 1, { size: 8, color: SOFT }); s.d.rect(L + 58, s.y, 7, 7).fill(ORANGE); s.text("Expenses", L + 69, s.y - 1, { size: 8, color: SOFT }); s.y += 14;
   }
-  if (r.categories.length) { s.head("Spending by category"); const max = r.categories[0].value; r.categories.forEach((c) => { s.room(18); s.text(c.name, L, s.y + 2, { size: 8.5, width: 130, clip: true }); s.d.rect(L + 138, s.y + 3, Math.max(1, (c.value / max) * 190), 8).fill(BLUE); s.text(inr(c.value), L + 335, s.y + 2, { size: 8.5, bold: true, width: 80, align: "right", clip: true }); s.text(`${Math.round((c.value / t.expense) * 100)}%`, L + 418, s.y + 2, { size: 8.5, color: SOFT, width: 30, align: "right", clip: true }); s.text(c.prev ? `was ${inr(c.prev)}` : "", L + 452, s.y + 2, { size: 7, color: SOFT, width: 56, align: "right", clip: true }); s.y += 17; }); }
+  if (r.categories.length) { s.head("Spending by category"); const max = r.categories[0].value; r.categories.forEach((c) => { s.room(18); s.text(c.name, L, s.y + 2, { size: 8.5, width: 130, clip: true }); s.d.rect(L + 138, s.y + 3, Math.max(1, (c.value / max) * 190), 8).fill(ORANGE); s.text(inr(c.value), L + 335, s.y + 2, { size: 8.5, bold: true, width: 80, align: "right", clip: true }); s.text(`${Math.round((c.value / t.expense) * 100)}%`, L + 418, s.y + 2, { size: 8.5, color: SOFT, width: 30, align: "right", clip: true }); s.text(c.prev ? `was ${inr(c.prev)}` : "", L + 452, s.y + 2, { size: 7, color: SOFT, width: 56, align: "right", clip: true }); s.y += 17; }); }
   s.head(`Compared with ${r.prevLabel}`, 3); s.table([{ t: "", w: 0.34 }, { t: "This period", w: 0.22, r: true }, { t: "Earlier", w: 0.22, r: true }, { t: "Change", w: 0.22, r: true }], ([["Income", t.income, r.prev.income], ["Expenses", t.expense, r.prev.expense], ["Net savings", t.net, r.prev.net]] as const).map(([k, a, b]) => [k, inr(a), inr(b), inr(a - b, { sign: true })]));
   if (r.type === "yearly") { s.head("Month by month", r.series.length); s.table([{ t: "Month", w: 0.25 }, { t: "Income", w: 0.25, r: true }, { t: "Expenses", w: 0.25, r: true }, { t: "Net", w: 0.25, r: true }], r.series.map((x) => [x.label, inr(x.income), inr(x.expense), inr(x.income - x.expense)])); }
   if (r.members.length) { s.head("Spending by family member", r.members.length); s.table([{ t: "Member", w: 0.6 }, { t: "Spent", w: 0.4, r: true }], r.members.map((m) => [m.name, inr(m.value)])); }
@@ -60,4 +63,22 @@ export async function receiptPdf(r: Repayment, l: Loan, outstanding: number, use
   const s = new Sheet(), given = l.direction === "given"; s.brand("Repayment receipt", `Receipt no. ${String(r.receipt_no).padStart(6, "0")}`); s.y += 8;
   s.table([{ t: "Detail", w: 0.4 }, { t: "", w: 0.6, r: true }], [["Date", formatDate(r.paid_on)], ["Received from", given ? l.counterparty : user], ["Paid to", given ? user : l.counterparty], ["Loan", l.title], ["Payment method", r.payment_method], ["Principal", inr(r.principal_component, { exact: true })], ["Interest", inr(r.interest_component, { exact: true })], ["Charges", inr(r.charges_component, { exact: true })], ["Principal outstanding after this payment", inr(outstanding, { exact: true })]]);
   s.y += 18; s.text("Total amount", L, s.y + 6, { size: 11, color: SOFT }); s.text(inr(r.amount, { exact: true }), L, s.y, { size: 22, bold: true, width: W, align: "right" }); s.y += 44; if (r.notes) s.para(`Notes: ${r.notes}`); s.para("A personal record created from entries in this app. It is not an official receipt from a bank or lender.", { size: 8, color: SOFT }); return s.finish();
+}
+
+export async function transactionsPdf(r: { rows: TxnRow[]; count: number; income: number; expense: number; money_in: number; money_out: number }, labels: string[], title: string, fund?: Fund) {
+  const s = new Sheet(); s.brand(title, labels.join(". "));
+  s.boxes(fund ? [["Total received", inr(fund.received)], ["Total spent", inr(fund.spent)], ["Remaining balance", inr(fund.received - fund.spent)], ["Entries", String(r.count)]] : [["Income", inr(r.income)], ["Expenses", inr(r.expense)], ["All money in", inr(r.money_in)], ["All money out", inr(r.money_out)]]);
+  s.head(`Entries (${r.count})`);
+  if (r.rows.length < r.count) s.para(`The newest ${r.rows.length} are listed. Download the CSV for all of them.`);
+  if (!r.rows.length) s.para("No transactions match.");
+  else s.table([{ t: "Date", w: 0.19 }, { t: "Title", w: 0.27 }, { t: "Category", w: 0.17 }, { t: "Person", w: 0.12 }, { t: "Mode", w: 0.11 }, { t: "Amount", w: 0.14, r: true }], r.rows.map((x) => [`${formatDate(x.txn_date)} ${formatTime(x.txn_time)}`, x.title, x.category_name ?? "", x.person || x.member_name || "", x.payment_method, inr(x.cash_effect, { sign: true })]));
+  s.y += 6; s.para("Amounts with + came in and with \u2212 went out. Loan principal, khata and savings transfers are not income or spending.", { size: 8, color: SOFT });
+  return s.finish();
+}
+export async function khataPdf(a: Account, user: string, categories: Category[]) {
+  const s = new Sheet(), to = a.balance, name = a.party.name; s.brand("Khata statement", `${name}${a.party.phone ? `, ${a.party.phone}` : ""}. Account with ${user}, up to ${formatDate(todayIST())}`);
+  s.boxes([[`Given to ${name}`, inr(a.gave)], [`Received from ${name}`, inr(a.got)], [to > 0 ? `${name} owes` : to < 0 ? `${user} owes` : "Balance", inr(Math.abs(to))], ["Status", !to ? "Settled / All clear" : a.overdue ? `${inr(a.overdue)} overdue` : "Pending"]]);
+  s.head("Entries"); s.table([{ t: "Date", w: 0.19 }, { t: "Details", w: 0.3 }, { t: "Mode", w: 0.12 }, { t: "Given", w: 0.13, r: true }, { t: "Received", w: 0.13, r: true }, { t: "Balance", w: 0.13, r: true }], a.lines.map((l) => [`${formatDate(l.date)} ${formatTime(l.time)}`, [l.note, l.mode === "credit" ? "on credit" : l.mode === "opening" ? "old balance" : "", categories.find((c) => c.id === l.category_id)?.name, l.due ? `due ${formatDate(l.due)}` : ""].filter(Boolean).join(", "), l.method, l.direction === "gave" ? inr(l.amount) : "", l.direction === "got" ? inr(l.amount) : "", l.balance ? `${inr(Math.abs(l.balance))} ${l.balance > 0 ? "Dr" : "Cr"}` : "Nil"]));
+  s.y += 6; s.para(`Dr: ${name} owes ${user}. Cr: ${user} owes ${name}. Loans show principal only. Interest is recorded separately.`, { size: 8, color: SOFT });
+  s.para("A personal record created from entries in this app.", { size: 8, color: SOFT }); return s.finish();
 }

@@ -3,17 +3,21 @@ import { createContext, useContext, useMemo, useRef, useState, useTransition } f
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { Result } from "@/lib/actions/core";
-import type { Category, Goal, Loan, Member, Repayment, Scheduled, Settings, Txn, Budget, Asset, Liability } from "@/lib/finance/types";
+import type { Category, Goal, Loan, Member, Repayment, Scheduled, Settings, Txn, Budget, Asset, Liability, Party, KhataEntry, Fund } from "@/lib/finance/types";
 
-export interface Shared { today: string; categories: Category[]; members: Member[]; settings: Settings; loans: Loan[]; repayments: Repayment[]; goals: (Goal & { saved: number })[] }
+export interface Shared { today: string; categories: Category[]; members: Member[]; settings: Settings; loans: Loan[]; repayments: Repayment[]; goals: (Goal & { saved: number })[]; parties: Party[]; khata: KhataEntry[]; funds: Fund[] }
 export type DialogReq =
-  | { kind: "txn"; type?: "income" | "expense"; edit?: Txn; owner?: { id: string; name: string; categories: Category[]; members: Member[] } }
+  | { kind: "txn"; type?: "income" | "expense"; edit?: Txn; person?: string; fund?: string; owner?: { id: string; name: string; categories: Category[]; members: Member[] } }
   | { kind: "loan"; direction?: "given" | "taken"; edit?: Loan } | { kind: "repay"; loanId?: string; edit?: Repayment; amount?: number; prepay?: boolean }
   | { kind: "member"; edit?: Member } | { kind: "budget"; month?: string; edit?: Partial<Budget> } | { kind: "goal"; edit?: Goal }
   | { kind: "category"; edit?: Category; type?: "income" | "expense" } | { kind: "asset"; edit?: Asset } | { kind: "liability"; edit?: Liability } | { kind: "scheduled"; edit?: Scheduled }
+  | { kind: "khata"; direction: "gave" | "got"; person?: string; amount?: number; edit?: KhataEntry; stay?: boolean } | { kind: "party"; edit?: Party } | { kind: "fund"; edit?: Fund }
   | { kind: "move"; move: "saving_in" | "saving_out" | "asset_buy" | "asset_sell" | "liability_pay"; id: string; name: string; max?: number };
 export const Ctx = createContext<{ shared: Shared; open: (r: DialogReq) => void } | null>(null);
 export const useApp = () => { const c = useContext(Ctx); if (!c) throw new Error("App context missing"); return c; };
+
+/** Local clock time as HH:MM, for new entries. */
+export const nowTime = () => new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 /** Form values plus binding helpers. All inputs hold strings; the server schema converts and checks them. */
 export function useForm<T extends object>(initial: T) {
@@ -39,7 +43,7 @@ export function useSave(onDone?: () => void) {
   return useMemo(() => ({ pending, error, run, err, clear: () => setError(null) }), [pending, error]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 export function FormFoot({ save, label, onCancel }: { save: ReturnType<typeof useSave>; label: string; onCancel?: () => void }) {
-  return <div className="mt-5">
+  return <div className="form-foot mt-5">
     {save.error && <p role="alert" className="mb-3 rounded-md bg-negative-soft px-3 py-2 text-sm text-negative">{save.error.text}</p>}
     <div className="flex justify-end gap-2">{onCancel && <Button variant="outline" onClick={onCancel}>Cancel</Button>}
       <Button type="submit" disabled={save.pending}>{save.pending ? "Saving…" : save.error?.duplicate ? "Save anyway" : label}</Button></div></div>;

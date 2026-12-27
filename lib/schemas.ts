@@ -17,13 +17,24 @@ const text = (max: number) => z.string().trim().max(max, `Keep this under ${max}
 const name = (what: string, max = 80) => z.string().trim().min(1, `Enter ${what}.`).max(max, `Keep this under ${max} characters.`);
 
 export const username = z.string().trim().toLowerCase().regex(/^[a-z][a-z0-9_]{2,23}$/, "Use 3 to 24 letters, numbers or underscores, starting with a letter.");
+export const email = z.string().trim().toLowerCase().max(254, "That email is too long.").pipe(z.email("Enter a valid email address."));
 export const password = z.string().min(8, "Use at least 8 characters.").max(72, "Use at most 72 characters.").regex(/[A-Za-z]/, "Include at least one letter.").regex(/\d/, "Include at least one number.");
 
+const time = opt(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:\d\d)?$/, "Enter a valid time."));
 export const txnSchema = z.object({
-  title: text(120), amount: money, type: z.enum(["income", "expense"]), category_id: opt(uuid), txn_date: pastDay, payment_method: method, scope,
+  title: text(120), amount: money, type: z.enum(["income", "expense"]), category_id: opt(uuid), txn_date: pastDay, txn_time: time, payment_method: method, scope, fund_id: opt(z.union([uuid, z.literal("new")])), new_fund: text(60),
   family_member_id: opt(uuid), person: text(80), notes: text(1000), is_private: z.boolean().default(false),
   attachment_path: opt(z.string().max(300)), attachment_name: opt(z.string().max(200)),
 });
+export const khataSchema = z.object({
+  person: text(80), direction: z.enum(["gave", "got"]), amount: money, mode: z.enum(["cash", "credit", "opening"]), category_id: opt(uuid), payment_method: method, entry_date: pastDay, entry_time: time, due_date: opt(day),
+  notes: text(1000), fund_id: opt(uuid), attachment_path: opt(z.string().max(300)), attachment_name: opt(z.string().max(200)),
+}).superRefine((k, c) => {
+  if (k.due_date && k.due_date < k.entry_date) c.addIssue({ code: "custom", path: ["due_date"], message: "This is before the entry date." });
+  if (k.mode === "credit" && !k.category_id) c.addIssue({ code: "custom", path: ["category_id"], message: "Choose a category." });
+}).transform((k) => ({ ...k, fund_id: k.mode === "cash" ? k.fund_id : null }));
+export const partySchema = z.object({ name: name("a name"), phone: z.string().default("").transform((s) => s.replace(/[\s().-]/g, "")).refine((s) => /^(\+?\d{10,15})?$/.test(s), "Enter a 10-digit mobile number, or a full number with country code."), notes: text(500) });
+export const fundSchema = z.object({ name: name("a name", 60), notes: text(500) });
 export const loanSchema = z.object({
   direction: z.enum(["given", "taken"]), title: name("a name for the loan"), counterparty: name("who the loan is with"), party_type: z.enum(["person", "bank", "institution"]),
   principal: money, prior_principal_paid: money0.default(0), affects_cash: z.boolean(), interest_rate: opt(z.coerce.number().min(0, "The rate cannot be negative.").max(200, "Check the rate.")),

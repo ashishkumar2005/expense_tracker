@@ -10,6 +10,7 @@ import { buildSchedule } from "@/lib/finance/loan";
 import { inr, sum } from "@/lib/finance/money";
 import { PAYMENT_METHODS, type Loan } from "@/lib/finance/types";
 import { loanSchema } from "@/lib/schemas";
+import { PartyPicker } from "./party";
 import { FormFoot, useApp, useForm, useSave, type DialogReq } from "./kit";
 
 const str = (n: number | null | undefined) => (n == null || n === 0 ? "" : String(n));
@@ -33,7 +34,7 @@ export function LoanForm({ req, close }: { req: Extract<DialogReq, { kind: "loan
   return <form onSubmit={(ev) => { ev.preventDefault(); save.run((o) => saveLoan(e?.id ?? null, v, o.requestId), (d) => { if (!e) router.push(`/loans/${d.id}`); }); }}>
     <div className="grid gap-4 sm:grid-cols-2">
       <Segmented className="sm:col-span-2" label="Direction" value={v.direction} onChange={(direction) => set({ direction, party_type: direction === "given" ? "person" : v.party_type })} options={[["given", "I am lending"], ["taken", "I am borrowing"]]} />
-      <Field label={given ? "Borrower's name" : "Lender or bank"} error={save.err("counterparty")}>{(p) => <Input maxLength={80} {...p} {...bind("counterparty")} />}</Field>
+      <Field label={given ? "Borrower's name" : "Lender or bank"} error={save.err("counterparty")}>{(p) => <PartyPicker {...p} value={v.counterparty} onChange={(counterparty) => set({ counterparty })} />}</Field>
       <Field label="Loan name" error={save.err("title")}>{(p) => <Input maxLength={80} placeholder={given ? "Loan to Amit" : "Home loan"} {...p} {...bind("title")} />}</Field>
       <Field label={given ? "Amount given" : "Original loan amount"} error={save.err("principal")}>{(p) => <MoneyInput {...p} {...bind("principal")} />}</Field>
       <Field label={given ? "Date given" : "Start date"} error={save.err("start_date")}>{(p) => <Input type="date" max={shared.today} {...p} {...bind("start_date")} />}</Field>

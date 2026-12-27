@@ -12,7 +12,7 @@ export async function proxy(request: NextRequest) {
   const go = (to: string) => { const u = request.nextUrl.clone(); u.pathname = to; u.search = ""; return NextResponse.redirect(u); };
   if (isPreview()) return NextResponse.next();
   if (!url || !key || !(process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SECRET_KEY)) return path === "/setup" ? NextResponse.next() : go("/setup");
-  if (path === "/setup") return go("/login");
+  if (path === "/setup") return request.nextUrl.searchParams.has("db") ? NextResponse.next() : go("/login");
 
   let response = NextResponse.next({ request });
   const remember = request.cookies.get(REMEMBER)?.value !== "0";

@@ -8,9 +8,9 @@ import { budgetsFor, positionAt, totalsOf, withStates, type MonthTotals } from "
 import type { RollupRow } from "./finance/types";
 
 export type ReportType = "weekly" | "monthly" | "yearly" | "custom";
-const TYPE: Record<string, string> = { income: "Income", expense: "Expense", lend: "Money lent", borrow: "Money borrowed", principal_in: "Principal received", principal_out: "Principal repaid", saving_in: "To savings", saving_out: "From savings", asset_buy: "To asset", asset_sell: "From asset", liability_pay: "Debt payment" };
-export const txnRows = (rows: TxnRow[]): (string | number | null)[][] => [["Date", "Title", "Type", "Category", "Amount", "Cash effect", "Payment method", "Group", "Family member", "Person", "Notes"],
-  ...rows.map((t) => [t.txn_date, t.title, TYPE[t.type], t.category_name, t.amount, t.cash_effect, t.payment_method, t.scope === "family" ? "Family" : "Personal", t.member_name, t.person, t.notes])];
+const TYPE: Record<string, string> = { income: "Income", expense: "Expense", lend: "Money lent", borrow: "Money borrowed", principal_in: "Principal received", principal_out: "Principal repaid", saving_in: "To savings", saving_out: "From savings", asset_buy: "To asset", asset_sell: "From asset", liability_pay: "Debt payment", khata_in: "Khata: you got", khata_out: "Khata: you gave" };
+export const txnRows = (rows: TxnRow[]): (string | number | null)[][] => [["Date", "Title", "Type", "Category", "Amount", "Cash effect", "Payment method", "Group", "Family member", "Person", "Notes", "Time", "Fund"],
+  ...rows.map((t) => [t.txn_date, t.title, TYPE[t.type], t.category_name, t.amount, t.cash_effect, t.payment_method, t.scope === "family" ? "Family" : "Personal", t.member_name, t.person, t.notes, t.txn_time?.slice(0, 5) ?? "", t.fund_name])];
 const toRollup = (rows: TxnRow[]): RollupRow[] => rows.map((t) => ({ d: t.txn_date, type: t.type, cat: t.category_id, scope: t.scope, member: t.family_member_id, loan: !!t.loan_id, total: t.amount, n: 1 }));
 
 export async function buildReport(sp: Record<string, string | undefined>) {

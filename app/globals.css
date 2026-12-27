@@ -9,6 +9,11 @@
   --primary: #4355c7; --primary-foreground: #ffffff; --soft: #e8edfd; --soft-foreground: #33429f;
   --violet: #efebfc; --violet-foreground: #5a43b8; --ring: #7f8fe8;
   --positive: #187a4d; --positive-soft: #e3f4eb; --negative: #bd3a36; --negative-soft: #fcebea; --warning: #8f5a00; --warning-soft: #fdf1da;
+  /* One meaning per colour, everywhere. Balance: dark green / dark red. Money in: light green. Money out: light red.
+     Due soon: amber. Overdue: solid dark red. Settled: grey. */
+  --net-pos: #14532d; --net-neg: #7f1d1d; --credit: #dcfce7; --credit-foreground: #166534; --debit: #fee2e2; --debit-foreground: #991b1b;
+  --due: #fef3c7; --due-foreground: #92400e; --overdue: #7f1d1d; --overdue-foreground: #ffffff; --settled: #e5e7eb; --settled-foreground: #374151;
+  --bar-in: #5cc98a; --bar-out: #e2645e; --bar-pos: #14532d; --bar-neg: #7f1d1d;
   --c1: #257de0; --c2: #f47230; --c3: #00b894; --c4: #6a4ce2; --grid: #e6e8ef; --shadow: 0 1px 2px rgb(27 30 46 / .04);
   color-scheme: light;
 }
@@ -18,6 +23,9 @@
   --primary: #93a1f7; --primary-foreground: #14172a; --soft: #262c4c; --soft-foreground: #bcc6ff;
   --violet: #2c2647; --violet-foreground: #c9bdff; --ring: #7383e6;
   --positive: #5cc795; --positive-soft: #17332a; --negative: #f28b86; --negative-soft: #3b2024; --warning: #ecb75c; --warning-soft: #372b17;
+  --net-pos: #6fdc9c; --net-neg: #f79a94; --credit: #15392a; --credit-foreground: #86e0ae; --debit: #42211f; --debit-foreground: #f8aaa5;
+  --due: #40330f; --due-foreground: #f3cc72; --overdue: #a32b2b; --overdue-foreground: #ffffff; --settled: #333849; --settled-foreground: #c5cad9;
+  --bar-in: #4fae7c; --bar-out: #c9504b; --bar-pos: #6fdc9c; --bar-neg: #f07f78;
   --c1: #338ced; --c2: #e76624; --c3: #00a888; --c4: #9887ef; --grid: #2b2f3e; --shadow: none;
   color-scheme: dark;
 }
@@ -29,6 +37,9 @@
   --color-violet: var(--violet); --color-violet-foreground: var(--violet-foreground); --color-ring: var(--ring);
   --color-positive: var(--positive); --color-positive-soft: var(--positive-soft); --color-negative: var(--negative); --color-negative-soft: var(--negative-soft);
   --color-warning: var(--warning); --color-warning-soft: var(--warning-soft); --color-c1: var(--c1); --color-c2: var(--c2); --color-c3: var(--c3); --color-c4: var(--c4);
+  --color-net-pos: var(--net-pos); --color-net-neg: var(--net-neg); --color-credit: var(--credit); --color-credit-foreground: var(--credit-foreground); --color-debit: var(--debit); --color-debit-foreground: var(--debit-foreground);
+  --color-due: var(--due); --color-due-foreground: var(--due-foreground); --color-overdue: var(--overdue); --color-overdue-foreground: var(--overdue-foreground); --color-settled: var(--settled); --color-settled-foreground: var(--settled-foreground);
+  --color-bar-in: var(--bar-in); --color-bar-out: var(--bar-out);
   --radius-md: 9px; --radius-lg: 12px; --radius-xl: 16px;
 }
 @layer base {
@@ -43,3 +54,5 @@
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 @media print { .no-print { display: none !important; } }
+/* In a dialog the save button stays in reach however long the form is. */
+.dialog-body .form-foot { position: sticky; bottom: -1.25rem; z-index: 10; margin: 1.25rem -1.25rem -1.25rem; padding: .85rem 1.25rem; border-top: 1px solid var(--border); background: var(--popover); }

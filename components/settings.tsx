@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
-import { changePassword, changeUsername, deleteAccount, newRecoveryCode } from "@/lib/actions/auth";
+import { changePassword, changeUsername, confirmEmailChange, deleteAccount, newRecoveryCode, requestEmailChange } from "@/lib/actions/auth";
 import { endSession, saveDisplayName, saveSettings } from "@/lib/actions/money";
 import { PAYMENT_METHODS, type Settings } from "@/lib/finance/types";
-import { PasswordInput, RecoveryCode } from "./auth";
+import { CodeField, PasswordInput, RecoveryCode } from "./auth";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/bits";
 import { Dialog } from "./ui/dialog";
@@ -31,6 +31,14 @@ export function PasswordForm() {
 export function UsernameButton({ username }: { username: string }) {
   const [open, setOpen] = useState(false), save = useSave(() => setOpen(false)), { v, bind } = useForm({ username, password: "" });
   return <><Button variant="outline" size="sm" onClick={() => setOpen(true)}>Change username</Button><Dialog open={open} onOpenChange={setOpen} title="Change username" description="You will use the new username the next time you log in."><form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.run(() => changeUsername(v), () => { toast.success("Username changed"); setTimeout(() => window.location.reload(), 600); }); }}><Field label="New username" error={save.err("username")}>{(p) => <Input autoCapitalize="none" {...p} {...bind("username")} />}</Field><Field label="Your password" error={save.err("password")}>{(p) => <PasswordInput autoComplete="current-password" {...p} {...bind("password")} />}</Field><FormFoot save={save} label="Change username" onCancel={() => setOpen(false)} /></form></Dialog></>;
+}
+export function EmailButton({ email }: { email: string | null }) {
+  const [open, setOpen] = useState(false), [step, setStep] = useState<"email" | "code">("email"), [recent, setRecent] = useState(false), send = useSave(), save = useSave(), { v, set, bind } = useForm({ email: "", password: "", otp: "" });
+  const close = () => { setOpen(false); setStep("email"); set({ email: "", password: "", otp: "" }); send.clear(); save.clear(); }, label = email ? "Change email" : "Add email";
+  const request = () => send.run(() => requestEmailChange(v), (d) => { setRecent(!d.sent); set({ otp: "" }); save.clear(); setStep("code"); });
+  return <><Button variant="outline" size="sm" onClick={() => setOpen(true)}>{label}</Button><Dialog open={open} onOpenChange={(o) => (o ? setOpen(true) : close())} title={label} description="Used only to confirm it is you and to reset your password.">{step === "email"
+    ? <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); request(); }}><Field label={email ? "New email" : "Email"} error={send.err("email")}>{(p) => <Input type="email" autoComplete="email" autoCapitalize="none" {...p} {...bind("email")} />}</Field><Field label="Your password" error={send.err("password")}>{(p) => <PasswordInput autoComplete="current-password" {...p} {...bind("password")} />}</Field><FormFoot save={send} label="Send code" onCancel={close} /></form>
+    : <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.run(() => confirmEmailChange(v), () => { toast.success("Email confirmed"); close(); }); }}><CodeField email={v.email.trim()} value={v.otp} onChange={(otp) => set({ otp })} error={save.err("otp")} resend={request} recent={recent} disabled={send.pending} />{send.error && <p role="alert" className="text-sm text-negative">{send.error.text}</p>}<FormFoot save={save} label="Confirm email" onCancel={close} /></form>}</Dialog></>;
 }
 export function RecoveryButton() {
   const [open, setOpen] = useState(false), [code, setCode] = useState(""), save = useSave(), { v, set, bind } = useForm({ password: "" }), close = () => { setOpen(false); setCode(""); set({ password: "" }); };

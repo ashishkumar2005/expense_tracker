@@ -1,6 +1,7 @@
 /** Answers common money questions directly from the records. Also builds the summary shared with an outside AI, if the user agrees. */
 import { advise, type Advice } from "./advisor";
 import { addDays, addMonths, formatDay, formatMonth, monthEnd, monthStart } from "./dates";
+import { khataSummary } from "./khata";
 import { inr, pct, round2, sum } from "./money";
 import { goalPlan, monthTotals, positionAt, upcoming, withStates } from "./position";
 import { effectiveRate, simulate } from "./simulate";
@@ -54,6 +55,12 @@ export function localAnswer(question: string, f: Finance, a: Advice = advise(f))
   if (/family/.test(q)) {
     const m = f.members.map((x) => ({ n: x.name, v: sum(f.rollup.filter((r) => r.d === cur && r.type === "expense" && r.member === x.id).map((r) => r.total)) })).filter((x) => x.v).sort((x, y) => y.v - x.v), fam = monthTotals(f, cur, "family");
     return `Family spending in ${formatMonth(cur)} is ${inr(fam.expense)}, out of ${inr(now.expense)} in total. Last month it was ${inr(monthTotals(f, addMonths(cur, -1), "family").expense)}.${m.length ? `\n\n${list(m.map((x) => `${x.n}: ${inr(x.v)}`))}` : ""}`;
+  }
+  const fund = f.funds.find((x) => q.includes(x.name.toLowerCase())) ?? (/\bfunds?\b|pocket/.test(q) && !/emergency/.test(q) ? f.funds.find((x) => x.name.toLowerCase().split(/[^a-z]+/).some((w) => w.length > 2 && w !== "fund" && q.includes(w))) : undefined);
+  if (fund) return `${fund.name}: ${inr(fund.received)} received, ${inr(fund.spent)} spent, ${inr(round2(fund.received - fund.spent))} left.`;
+  if (/khata|udhaa?r|who owes|owes? me|will i get|receivable/.test(q)) {
+    const k = khataSummary(f, {}), row = k.accounts.filter((x) => x.balance).sort((x, y) => Math.abs(y.balance) - Math.abs(x.balance));
+    return row.length ? `You will get ${inr(k.get)} and give ${inr(k.give)}. ${k.overdue ? `${inr(k.overdue)} is overdue.` : "Nothing is overdue."}\n\n${list(row.slice(0, 10).map((x) => `${x.party.name}: ${x.balance > 0 ? "owes you" : "you owe"} ${inr(Math.abs(x.balance))}${x.overdue ? ` (${inr(x.overdue)} overdue)` : ""}`))}` : "Your Khata Book is all clear. Nobody owes anything.";
   }
   if (/net worth/.test(q)) { const b = positionAt(f, monthEnd(addMonths(cur, -1))); return `Your net worth is ${inr(pos.netWorth)}.\n\n${list([`Assets: ${inr(pos.assets)} (cash ${inr(pos.cash)}, savings ${inr(pos.savings)}, lent ${inr(pos.receivable)}, other ${inr(pos.manualAssets)})`, `Liabilities: ${inr(pos.liabilities)}`, `End of last month: ${inr(b.netWorth)}`])}`; }
   if (/health|score/.test(q)) {

@@ -4,3 +4,5 @@ node_modules
 !.env.example
 *.tsbuildinfo
 .vercel
+_to_delete
+/go-live.cmd

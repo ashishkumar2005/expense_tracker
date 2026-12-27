@@ -18,9 +18,22 @@ const dropFiles = async ({ db }: Ctx, paths: (string | null | undefined)[]) => {
 export async function saveTransaction(id: string | null, input: unknown, opts: { requestId?: string; allowDuplicate?: boolean; ownerId?: string } = {}): Promise<Result> {
   const p = parse(S.txnSchema, input); if (!p.ok) return p;
   const c = await requireUser(), { db, uid } = c, owner = opts.ownerId && isId(opts.ownerId) ? opts.ownerId : uid;
-  const row = { ...p.data };
+  const { new_fund, ...row } = p.data;
   if (row.attachment_path && !row.attachment_path.startsWith(`${uid}/`)) return fail("That attachment is not valid.");
-  if (owner !== uid) { row.scope = "family"; row.is_private = false; row.attachment_path = null; row.attachment_name = null; }
+  if (owner !== uid) { row.scope = "family"; row.is_private = false; row.attachment_path = null; row.attachment_name = null; row.fund_id = null; }
+  let made: string | null = null;  // a fund created just for this entry
+  if (row.fund_id === "new") {
+    if (row.type !== "income" || !new_fund) return fail("Enter a name for the fund.", "new_fund");
+    const { data, error } = await db.from("funds").insert({ user_id: uid, name: new_fund }).select("id").maybeSingle();
+    if (error) return error.code === "23505" ? fail("You already have a fund with that name. Choose it from the list.", "new_fund") : dbError(error);
+    made = row.fund_id = data!.id as string;
+  }
+  const r = await writeTransaction(c, owner, id, row, opts);
+  if (!r.ok && made) await db.from("funds").delete().eq("id", made);
+  return r;
+}
+async function writeTransaction(c: Ctx, owner: string, id: string | null, row: Omit<z.output<typeof S.txnSchema>, "new_fund">, opts: { requestId?: string; allowDuplicate?: boolean }): Promise<Result> {
+  const { db, uid } = c;
   if (!row.title) {
     const { data } = row.category_id ? await db.from("categories").select("name").eq("id", row.category_id).maybeSingle() : { data: null };
     row.title = data?.name ?? (row.type === "income" ? "Income" : "Expense");
@@ -46,7 +59,7 @@ export async function deleteTransaction(id: string): Promise<Result> {
   if (!isId(id)) return NOT_FOUND;
   const { data, error } = await c.db.from("transactions").delete().eq("id", id).select("attachment_path");
   if (error) return dbError(error);
-  if (!data.length) return fail("That entry belongs to a loan. Change it from the loan's page.");
+  if (!data.length) return fail("That entry belongs to a loan or khata. Change it from there.");
   await dropFiles(c, [data[0].attachment_path]);
   return done("Transaction deleted");
 }

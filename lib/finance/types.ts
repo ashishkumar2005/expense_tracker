@@ -6,17 +6,26 @@ export const PAYMENT_METHODS: PaymentMethod[] = ["Cash", "UPI", "Bank Transfer",
 
 export type TxnType =
   | "income" | "expense" | "lend" | "borrow" | "principal_in" | "principal_out"
-  | "saving_in" | "saving_out" | "asset_buy" | "asset_sell" | "liability_pay";
+  | "saving_in" | "saving_out" | "asset_buy" | "asset_sell" | "liability_pay" | "khata_in" | "khata_out";
 
 export interface Category { id: string; name: string; kind: "income" | "expense"; icon: string; is_essential: boolean; system_key: string | null; is_default: boolean }
 export interface Member { id: string; name: string; relation: string }
+
+export interface Party { id: string; name: string; phone: string; notes: string; in_khata: boolean }
+/** gave = money or goods went to them, got = came from them. */
+export interface KhataEntry {
+  id: string; party_id: string; direction: "gave" | "got"; amount: number; mode: "cash" | "credit" | "opening"; category_id: string | null;
+  payment_method: PaymentMethod; entry_date: ISODate; entry_time: string | null; due_date: ISODate | null; notes: string;
+  attachment_path: string | null; attachment_name: string | null; fund_id: string | null; created_at: string;
+}
+export interface Fund { id: string; name: string; notes: string; is_closed: boolean; received: number; spent: number; entries: number; created_at: string }
 
 export interface Txn {
   id: string; user_id: string; created_by: string | null; title: string; amount: number; type: TxnType; cash_effect: number;
   category_id: string | null; txn_date: ISODate; payment_method: PaymentMethod; scope: Scope; family_member_id: string | null;
   person: string; notes: string; is_private: boolean; attachment_path: string | null; attachment_name: string | null;
   loan_id: string | null; repayment_id: string | null; goal_id: string | null; asset_id: string | null; liability_id: string | null;
-  created_at: string;
+  txn_time: string | null; party_id: string | null; fund_id: string | null; khata_id: string | null; created_at: string;
 }
 
 export type RepaymentFrequency = "flexible" | "one_time" | "weekly" | "fortnightly" | "monthly" | "quarterly" | "half_yearly" | "yearly" | "custom";
@@ -66,6 +75,7 @@ export interface RollupRow { d: ISODate; type: TxnType; cat: string | null; scop
 /** Everything the calculations need, loaded once per request. */
 export interface Finance {
   today: ISODate; settings: Settings; categories: Category[]; members: Member[]; loans: Loan[]; repayments: Repayment[];
+  parties: Party[]; khata: KhataEntry[]; funds: Fund[];
   goals: (Goal & { saved: number })[]; budgets: Budget[]; assets: Asset[]; liabilities: Liability[]; scheduled: Scheduled[];
   snapshots: NetWorthSnapshot[]; rollup: RollupRow[];
 }

@@ -3,12 +3,12 @@ import { buildAlerts } from "@/lib/alerts";
 import { addDays, addMonths, monthStart, todayIST, type ISODate } from "@/lib/finance/dates";
 import { buildSchedule, loanState } from "@/lib/finance/loan";
 import { round2, sum } from "@/lib/finance/money";
-import type { Category, Finance, Loan, PaymentMethod, Repayment, RollupRow, Scope, Txn, TxnType } from "@/lib/finance/types";
+import type { Category, Finance, Fund, KhataEntry, Loan, Party, PaymentMethod, Repayment, RollupRow, Scope, Txn, TxnType } from "@/lib/finance/types";
 
 /** Sample records and a read-only stand-in for the database client, for local previews without Supabase. */
 export const PREVIEW_USER = { uid: "00000000-0000-4000-8000-000000000000", username: "preview" };
 const READ_ONLY = { code: "P0001", message: "This is a preview with sample data, so nothing is saved. Connect Supabase to save changes." };
-const INFLOW = new Set<TxnType>(["income", "borrow", "principal_in", "saving_out", "asset_sell"]);
+const INFLOW = new Set<TxnType>(["income", "borrow", "principal_in", "saving_out", "asset_sell", "khata_in"]);
 type Row = Record<string, unknown>;
 
 // Name, icon, essential, system key. Same list as seed_categories in the migration.
@@ -38,7 +38,7 @@ function build(today: ISODate) {
   const txns: Txn[] = [];
   const add = (txn_date: ISODate, title: string, type: TxnType, amount: number, x: Partial<Txn> = {}) => {
     if (amount > 0 && txn_date <= today) txns.push({ id: id(), user_id: uid, created_by: uid, title, amount, type, cash_effect: INFLOW.has(type) ? amount : -amount, category_id: null, txn_date, payment_method: "UPI", scope: "personal",
-      family_member_id: null, person: "", notes: "", is_private: false, attachment_path: null, attachment_name: null, loan_id: null, repayment_id: null, goal_id: null, asset_id: null, liability_id: null, created_at: stamp(txn_date), ...x });
+      family_member_id: null, person: "", notes: "", is_private: false, attachment_path: null, attachment_name: null, loan_id: null, repayment_id: null, goal_id: null, asset_id: null, liability_id: null, txn_time: null, party_id: null, fund_id: null, khata_id: null, created_at: stamp(txn_date), ...x });
   };
   for (let i = 8; i >= 0; i--) {
     const w = [0, 3, -2, 5, 1, -4, 2, 4, 6][i];
@@ -87,6 +87,22 @@ function build(today: ISODate) {
   loans.sort((a, b) => b.start_date.localeCompare(a.start_date));
   repayments.sort((a, b) => b.paid_on.localeCompare(a.paid_on) || b.receipt_no - a.receipt_no);
 
+  const parties: Party[] = [["Imran", "9876500011"], ["Rohit", "9876500012"], ["Sharma Kirana", ""], ["Vikas", "9876500013"], ["Neha", ""], ["Papa", ""]].map(([name, phone]) => ({ id: id(), name, phone, notes: "", in_khata: name !== "Papa" }));
+  const khata: KhataEntry[] = [], pid = (name: string) => parties.find((p) => p.name === name)!.id;
+  // Mirrors sync_khata in the migration.
+  const kh = (name: string, direction: "gave" | "got", amount: number, ago: number, notes: string, x: Partial<KhataEntry> = {}) => {
+    const e: KhataEntry = { id: id(), party_id: pid(name), direction, amount, mode: "cash", category_id: null, payment_method: "UPI", entry_date: addDays(today, -ago), entry_time: "17:30:00", due_date: null, notes, attachment_path: null, attachment_name: null, fund_id: null, created_at: stamp(addDays(today, -ago)), ...x };
+    const own = { khata_id: e.id, party_id: e.party_id, person: name, txn_time: e.entry_time, payment_method: e.payment_method, is_private: true, notes };
+    khata.push(e); add(e.entry_date, `${direction === "gave" ? "Gave to" : "Got from"} ${name}`, direction === "gave" ? "khata_out" : "khata_in", amount, own);
+    if (e.mode === "credit") add(e.entry_date, `On credit ${direction === "gave" ? "to" : "from"} ${name}`, direction === "gave" ? "income" : "expense", amount, { ...own, category_id: e.category_id });
+  };
+  kh("Imran", "gave", 6000, 24, "Bike repair", { due_date: addDays(today, -5) }); kh("Imran", "got", 2500, 9, "Part payment"); kh("Neha", "gave", 1800, 3, "Concert tickets", { due_date: today });
+  kh("Sharma Kirana", "got", 1240, 6, "Monthly ration", { mode: "credit", category_id: c("Food & Groceries"), due_date: addDays(today, 4) });
+  khata.sort((a, b) => a.entry_date.localeCompare(b.entry_date));
+  const fund: Fund = { id: id(), name: "Papa - Fund", notes: "", is_closed: false, received: 0, spent: 0, entries: 0, created_at: stamp(at(0, 1)) };
+  add(addDays(today, -12), "From Papa", "income", 15000, { fund_id: fund.id, person: "Papa", party_id: pid("Papa"), category_id: c("Other Income"), txn_time: "10:15:00" }); add(addDays(today, -8), "Shoes", "expense", 2400, { fund_id: fund.id, category_id: c("Shopping"), txn_time: "18:40:00" }); add(addDays(today, -2), "Course books", "expense", 3150, { fund_id: fund.id, category_id: c("Education"), payment_method: "Debit Card", txn_time: "12:05:00" });
+  const inFund = txns.filter((t) => t.fund_id === fund.id); fund.entries = inFund.length; fund.received = sum(inFund.filter((t) => t.cash_effect > 0).map((t) => t.amount)); fund.spent = sum(inFund.filter((t) => t.cash_effect < 0).map((t) => t.amount));
+
   const goal = (name: string, kind: string, target_amount: number, monthly_contribution: number, initial_amount: number, months: number, target: number) => {
     const g = { id: id(), name, kind, target_amount, initial_amount, started_on: addMonths(m0, -months), target_date: addMonths(m0, target), monthly_contribution, scope: "personal" as Scope, description: "", is_archived: false };
     for (let i = months; i >= 0; i--) add(at(-i, 2), `Saved to ${name}`, "saving_in", monthly_contribution, { goal_id: g.id, payment_method: "Bank Transfer", is_private: true });
@@ -95,7 +111,7 @@ function build(today: ISODate) {
   const goals = [goal("Emergency fund", "emergency_fund", 150000, 7000, 0, 7, 14), goal("New laptop", "laptop", 65000, 4000, 5000, 4, 8)];
 
   const f: Finance = {
-    today, categories, members, loans, repayments, goals, snapshots: [],
+    today, categories, members, parties, khata, funds: [fund], loans, repayments, goals, snapshots: [],
     // derived_at is now, so the layout never tries to write snapshots.
     settings: { opening_balance: 85000, financial_year_start: 4, default_payment_method: "UPI", default_scope: "personal", emi_reminders: true, emi_reminder_days: 5, budget_alerts: true, savings_alerts: true, scheduled_alerts: true, health_alerts: true, ai_consent: false, dismissed: [], derived_at: new Date().toISOString() },
     budgets: ([[null, 52000], ["Food & Groceries", 10000], ["Shopping", 4500], ["Entertainment", 2000], ["Fuel", 3500]] as const).map(([name, amount]) => ({ id: id(), month: addMonths(m0, -2), scope: "all", category_id: name && c(name), amount, repeats: true })),
@@ -108,7 +124,7 @@ function build(today: ISODate) {
   const own = (rows: object[]) => rows.map((r): Row => ({ user_id: uid, ...r }));
   const tables: Record<string, Row[]> = {
     profiles: [{ id: uid, username: PREVIEW_USER.username, display_name: "Preview", created_at: stamp(at(-8, 1)) }],
-    transactions: own(txns), categories: own(categories), family_members: own(members), loans: own(loans), loan_repayments: own(repayments), user_settings: own([f.settings]),
+    transactions: own(txns), categories: own(categories), family_members: own(members), loans: own(loans), loan_repayments: own(repayments), parties: own(parties), khata_entries: own(khata), funds: own([fund]), user_settings: own([f.settings]),
     notifications: own(buildAlerts(f).map((a) => ({ id: id(), ...a, is_read: false, created_at: new Date().toISOString() }))),
   };
   return { f, txns, tables };
@@ -116,19 +132,23 @@ function build(today: ISODate) {
 let cached: ReturnType<typeof build> | undefined;
 const data = () => { const today = todayIST(); return cached?.f.today === today ? cached : (cached = build(today)); };
 
+type Params = Record<string, string | undefined>;
 /** Same filters, order and totals as search_transactions in the migration. */
-function search(p: Record<string, string | undefined>, limit: number, offset: number) {
-  const { f, txns } = data(), q = (p.q ?? "").toLowerCase(), flip = p.dir === "asc" ? 1 : -1;
-  const hits = txns.map((t) => {
+function matching(p: Params) {
+  const { f, txns } = data(), q = (p.q ?? "").toLowerCase(), who = p.person?.toLowerCase();
+  return txns.map((t) => {
     const k = f.categories.find((x) => x.id === t.category_id);
-    return { ...t, category_name: k?.name ?? null, category_icon: k?.icon ?? null, member_name: f.members.find((m) => m.id === t.family_member_id)?.name ?? null };
+    return { ...t, category_name: k?.name ?? null, category_icon: k?.icon ?? null, member_name: f.members.find((m) => m.id === t.family_member_id)?.name ?? null, fund_name: f.funds.find((x) => x.id === t.fund_id)?.name ?? null };
   }).filter((t) => (!p.from || t.txn_date >= p.from) && (!p.to || t.txn_date <= p.to) && (!p.type || t.type === p.type || (p.type === "transfer" && t.type !== "income" && t.type !== "expense"))
-    && (!p.category || t.category_id === p.category) && (!p.method || t.payment_method === p.method) && (!p.scope || t.scope === p.scope) && (!p.member || t.family_member_id === p.member)
+    && (!p.category || t.category_id === p.category) && (!p.method || t.payment_method === p.method) && (!p.scope || t.scope === p.scope) && (!p.member || t.family_member_id === p.member) && (!p.fund || t.fund_id === p.fund) && (!who || t.person.toLowerCase() === who || t.member_name?.toLowerCase() === who)
     && (!p.min || t.amount >= +p.min) && (!p.max || t.amount <= +p.max) && (!q || `${t.title} ${t.person} ${t.notes} ${t.category_name ?? ""}`.toLowerCase().includes(q)));
+}
+function search(p: Params, limit: number, offset: number) {
+  const hits = matching(p), flip = p.dir === "asc" ? 1 : -1;
   hits.sort((a, b) => (p.sort === "amount" ? a.amount - b.amount : p.sort === "title" ? a.title.toLowerCase().localeCompare(b.title.toLowerCase()) : a.txn_date.localeCompare(b.txn_date)) * flip
-    || b.txn_date.localeCompare(a.txn_date) || a.id.localeCompare(b.id));
+    || b.txn_date.localeCompare(a.txn_date) || (b.txn_time ?? "").localeCompare(a.txn_time ?? "") || a.id.localeCompare(b.id));
   const total = (type: TxnType) => sum(hits.filter((t) => t.type === type).map((t) => t.amount));
-  return { rows: hits.slice(offset, offset + limit), count: hits.length, income: total("income"), expense: total("expense") };
+  return { rows: hits.slice(offset, offset + limit), count: hits.length, income: total("income"), expense: total("expense"), money_in: sum(hits.filter((t) => t.cash_effect > 0).map((t) => t.cash_effect)), money_out: sum(hits.filter((t) => t.cash_effect < 0).map((t) => -t.cash_effect)) };
 }
 
 /** The part of the Supabase query builder this app reads with. Every write resolves to a readable error. */
@@ -163,6 +183,7 @@ export const previewDb = {
     const ok = (d: unknown) => ({ data: d, error: null });
     if (name === "finance_bundle") return ok(data().f);
     if (name === "ledger_rollup") return ok(rollup(data().txns, a.p_from ?? null, a.p_to ?? null, a.p_grain ?? "month"));
+    if (name === "filtered_rollup") return ok(rollup(matching(a.p ?? {}), null, null, a.p_grain ?? "month"));
     if (name === "search_transactions") return ok(search(a.p ?? {}, a.p_limit ?? 25, a.p_offset ?? 0));
     if (name === "list_my_sessions") return ok([]);
     if (name === "hit_rate_limit") return ok(true);
