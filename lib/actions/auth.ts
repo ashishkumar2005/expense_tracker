@@ -50,7 +50,11 @@ export async function signUp(input: { username: string; password: string; confir
   }
   const code = newCode();
   const saved = await admin.from("account_recovery").insert({ user_id: data.user.id, code_hash: hash(code) });
-  if (saved.error) { await admin.auth.admin.deleteUser(data.user.id); return fail("Your account could not be created. Try again in a moment."); }
+  if (saved.error) {
+    console.error("[sign up recovery]", saved.error.message);
+    await admin.auth.admin.deleteUser(data.user.id);
+    return fail("Your account could not be created. Try again in a moment.");
+  }
   await setRemember(true);
   await (await userClient(true)).auth.signInWithPassword({ email: identityFor(u.data), password: input.password });
   return { ok: true, data: { code } };
