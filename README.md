@@ -1,10 +1,59 @@
 # Smart Finance
 
-Family and personal finance manager. Next.js, TypeScript, Tailwind, shadcn-style components, Recharts and Supabase.
+A money manager for you and your family. It keeps income, spending, loans, khata (who owes whom), budgets and savings in one place, in Indian rupees.
+
+**Live app: [dashboardexpense-tracker.vercel.app](https://dashboardexpense-tracker.vercel.app)**
+
+You need only a username and password to sign up. Save the recovery code you are shown, because it is the only way to reset a forgotten password.
+
+[![Login page with a sample ledger beside the login form](docs/screenshots/login.png)](https://dashboardexpense-tracker.vercel.app/login)
+
+## Screenshots
+
+All figures and names below are sample data.
+
+**Dashboard:** net worth, health score, and money in and out
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+| Transactions | Khata Book |
+|---|---|
+| ![Transactions list with search, filters and export](docs/screenshots/transactions.png) | ![Khata Book with balances and reminders for each person](docs/screenshots/khata.png) |
+| **Loans** | **Reports** |
+| ![Loans with repayments and upcoming EMIs](docs/screenshots/loans.png) | ![Monthly report with PDF, Excel and CSV export](docs/screenshots/reports.png) |
+| **Financial Health** | **Dark mode** |
+| ![Financial health score over 12 months](docs/screenshots/health.png) | ![Dashboard in dark mode](docs/screenshots/dashboard-dark.png) |
+
+**On a phone**
+
+<p>
+  <img src="docs/screenshots/mobile-login.png" alt="Login page on a phone" width="260">
+  <img src="docs/screenshots/mobile.png" alt="Dashboard on a phone" width="260">
+</p>
+
+## What it does
+
+- **Transactions:** record income and expenses, search and filter them, and export to CSV or PDF.
+- **Khata Book:** one running balance for each person, with due dates and ready-to-send WhatsApp and SMS reminders.
+- **Loans:** money you gave or took, EMI schedules, interest, repayments and overdue alerts. A loan calculator is included.
+- **Funds, budgets and goals:** set money aside, limit spending by month and follow savings targets.
+- **Net worth and financial health:** what you own and owe, with a score out of 100 and what to improve.
+- **Family:** share only the entries you choose with people you invite.
+- **Reports and calendar:** weekly, monthly, yearly or custom reports in PDF, Excel or CSV, and a calendar of what is due.
+- **Advisor:** answers questions from your own records. Connecting an AI service is optional.
+
+## Built with
+
+Next.js, React, TypeScript, Tailwind CSS, Supabase (PostgreSQL and sign-in), Recharts and Vercel.
 
 ## Set up (about 10 minutes)
 
 You need Node.js 20.9 or newer and a free Supabase account.
+
+```bash
+git clone https://github.com/ashishkumar2005/expense_tracker.git
+cd expense_tracker
+```
 
 1. **Create a project** at [supabase.com](https://supabase.com).
 2. **Create the database.** In the project, open SQL Editor and run these two files, in this order, each in its own query: `0001_schema.sql` and `0002_khata_funds.sql`, both in `supabase/migrations`. They create every table, rule and the private documents bucket.
