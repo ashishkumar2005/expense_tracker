@@ -27,8 +27,8 @@ function useRunningBalance() {
 export function LedgerPreview() {
   const box = useRef<HTMLElement>(null), balance = useRunningBalance();
   useEffect(() => {
-    const el = box.current, area = el?.closest("aside");
-    if (!el || !area || !matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference)").matches) return;
+    const el = box.current, area = document.documentElement;
+    if (!el || !matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference)").matches) return;
     const set = (x: number, y: number) => { el.style.setProperty("--ry", `${x * 9}deg`); el.style.setProperty("--rx", `${y * -7}deg`); };
     const move = (e: PointerEvent) => { const r = area.getBoundingClientRect(); set((e.clientX - r.left) / r.width - 0.5, (e.clientY - r.top) / r.height - 0.5); }, leave = () => set(0, 0);
     area.addEventListener("pointermove", move); area.addEventListener("pointerleave", leave);
@@ -43,12 +43,9 @@ export function LedgerPreview() {
         <ul>{ROWS.map(([day, what, amount], i) => <li key={what} className={s.row}><span className={`${s.entry} num`} style={{ animationDelay: `${FIRST + i * GAP}ms` }}>
           <span className={s.day}>{day}</span><span className="flex-1 pl-4">{what}</span><span className={`font-medium ${amount > 0 ? "text-[#166534]" : "text-[#991b1b]"}`}>{amount > 0 ? "+" : "−"} {rupees(Math.abs(amount))}</span></span></li>)}</ul>
         <div className={`${s.row} ${s.total}`}><span className={s.day} /><span className="flex-1 pl-4">Cash left</span><span className="num text-xl text-[#14532d]">{rupees(balance)}</span></div>
-      </div>
-      <div className={s.goal}>
-        <svg viewBox="0 0 44 44" className="size-11 -rotate-90" aria-hidden><circle cx="22" cy="22" r="18" fill="none" stroke="#e8edfd" strokeWidth="5" /><circle className={s.ring} cx="22" cy="22" r="18" fill="none" stroke="#00a888" strokeWidth="5" strokeLinecap="round" pathLength={100} /></svg>
-        <span><span className="block text-xs text-[#5b6176]">New scooter</span><span className="num block text-sm font-semibold">68% saved</span></span>
+        <div className={s.goal}><span className="text-[#5b6176]">New scooter</span><span aria-hidden className={s.track}><span className={s.fill} /></span><span className="num font-semibold">68% saved</span></div>
       </div>
     </div>
-    <figcaption className="mt-5 text-[13px] text-[#b9c2f2]">Sample entries</figcaption>
+    <figcaption className="mt-3 text-[13px] text-[#b9c2f2]">Sample entries</figcaption>
   </figure>;
 }
