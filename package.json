@@ -9,7 +9,6 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check:setup": "node --env-file=.env.local scripts/check-setup.mjs",
-    "setup:email": "node scripts/setup-email.mjs",
     "demo:add": "tsx --env-file=.env.local scripts/demo.ts add",
     "demo:remove": "tsx --env-file=.env.local scripts/demo.ts remove",
     "test:db": "tsx --env-file=.env.local tests/integration.ts"
@@ -23,7 +22,6 @@
     "lucide-react": "^1.96.0",
     "next": "^16.5.3",
     "next-themes": "^0.4.6",
-    "nodemailer": "^11.4.1",
     "pdfkit": "^0.21.0",
     "radix-ui": "^1.10.1",
     "react": "^19.3.1",
@@ -38,7 +36,6 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.12",
-    "@types/nodemailer": "^8.0.2",
     "@types/pdfkit": "^0.17.7",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

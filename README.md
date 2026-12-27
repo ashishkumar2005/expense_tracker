@@ -7,12 +7,11 @@ Family and personal finance manager. Next.js, TypeScript, Tailwind, shadcn-style
 You need Node.js 20.9 or newer and a free Supabase account.
 
 1. **Create a project** at [supabase.com](https://supabase.com).
-2. **Create the database.** In the project, open SQL Editor and run these three files, in this order, each in its own query: `0001_schema.sql`, `0002_khata_funds.sql` and `0003_email_otp.sql`, all in `supabase/migrations`. They create every table, rule and the private documents bucket.
+2. **Create the database.** In the project, open SQL Editor and run these two files, in this order, each in its own query: `0001_schema.sql` and `0002_khata_funds.sql`, both in `supabase/migrations`. They create every table, rule and the private documents bucket.
    Already using an older version? Run only the files you have not run yet. Your records are kept.
-3. **Turn off public sign-up.** In Authentication settings, disable "Allow new users to sign up". The app creates accounts itself, so its own sign-up page keeps working. Leaving this on would let someone create an account without the email code.
+3. **Turn off public sign-up.** In Authentication settings, disable "Allow new users to sign up". The app creates accounts itself, so its own sign-up page keeps working.
 4. **Add your keys.** Copy `.env.example` to `.env.local` and paste the project URL, anon key and service role key from Project Settings.
-5. **Set up email codes (free with Gmail).** Turn on 2-Step Verification at myaccount.google.com/security, create an App Password at myaccount.google.com/apppasswords, then run `npm run setup:email` (on Windows you can double-click `setup-email.cmd`). It checks the login, saves `SMTP_USER` and `SMTP_PASS` in `.env.local` and sends you a test email. Personal Gmail sends to about 500 people a day, and the app stops at 400. Any other SMTP service works too: change `SMTP_HOST` and `SMTP_PORT`, and set `SMTP_FROM` if the sender address differs from the login.
-6. **Run it.**
+5. **Run it.**
 
 ```bash
 npm install
@@ -32,7 +31,6 @@ Run `npm run dev` with no Supabase settings and every page opens with read-only 
 |---|---|
 | `npm run dev` | Development server |
 | `npm run build`, `npm start` | Production build and server |
-| `npm run setup:email` | Connects the Gmail account that sends the codes |
 | `npm test` | Calculation tests |
 | `npm run test:db` | Checks ledger rules, privacy and deletion on your Supabase project with three temporary accounts, then removes them |
 | `npm run demo:add` | Creates a separate account, `sample_data`, with sample records. Prints its password |
@@ -40,19 +38,11 @@ Run `npm run dev` with no Supabase settings and every page opens with read-only 
 
 ## Deploy to Vercel
 
-Push the folder to GitHub, import it in Vercel, add the variables from `.env.example` under Environment Variables, and deploy. Finish steps 1 to 3 above first, and include the `SMTP_` values. If you add or change a variable later, redeploy. No other settings are needed.
+Push the folder to GitHub, import it in Vercel, add the variables from `.env.example` under Environment Variables, and deploy. Finish steps 1 to 3 above first. If you add or change a variable later, redeploy. No other settings are needed.
 
-## Sign-in and email
+## Sign-in without email
 
-Supabase Auth needs an email-shaped identity, so each username maps on the server to an address on a domain that receives no mail. Supabase hashes the passwords. People log in with a username and password.
-
-- **Sign-up** needs a 6-digit code sent to a real address. The account is created only after the code is right. One address can have one account.
-- **Codes** last 10 minutes, work once and allow 5 tries. Only a keyed hash is stored. An address can get one a minute, 5 an hour and 10 a day.
-- **Forgot password** uses an email code, or the recovery code shown once at sign-up. Both sign out every device.
-- **Privacy:** addresses are in `account_emails`, readable only by their owner. The sign-up and reset pages do not reveal whether an address has an account.
-- **Older accounts** keep working. They can add an email in Settings.
-
-Do not change `AUTH_EMAIL_DOMAIN` after people have signed up.
+Supabase Auth needs an email-shaped identity, so each username maps on the server to an address on a domain that receives no mail. Supabase hashes the passwords. At sign-up each person gets a recovery code, shown once and stored only as a hash. It is the only way to reset a forgotten password. Do not change `AUTH_EMAIL_DOMAIN` after people have signed up.
 
 ## How money is counted
 

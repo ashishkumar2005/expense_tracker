@@ -17,7 +17,6 @@ const text = (max: number) => z.string().trim().max(max, `Keep this under ${max}
 const name = (what: string, max = 80) => z.string().trim().min(1, `Enter ${what}.`).max(max, `Keep this under ${max} characters.`);
 
 export const username = z.string().trim().toLowerCase().regex(/^[a-z][a-z0-9_]{2,23}$/, "Use 3 to 24 letters, numbers or underscores, starting with a letter.");
-export const email = z.string().trim().toLowerCase().max(254, "That email is too long.").pipe(z.email("Enter a valid email address."));
 export const password = z.string().min(8, "Use at least 8 characters.").max(72, "Use at most 72 characters.").regex(/[A-Za-z]/, "Include at least one letter.").regex(/\d/, "Include at least one number.");
 
 const time = opt(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:\d\d)?$/, "Enter a valid time."));
