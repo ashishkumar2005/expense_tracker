@@ -15,7 +15,7 @@ export function PasswordInput(p: React.ComponentProps<"input">) {
 export function RecoveryCode({ code, username, onDone, cta }: { code: string; username?: string; onDone: () => void; cta: string }) {
   const [copied, setCopied] = useState(false), [ok, setOk] = useState(false);
   const file = () => { const u = URL.createObjectURL(new Blob([`${APP_NAME} recovery code\n${username ? `Username: ${username}\n` : ""}Code: ${code}\n\nKeep this private. Anyone with it can reset your password.\n`])); const a = document.createElement("a"); a.href = u; a.download = "smart-finance-recovery-code.txt"; a.click(); URL.revokeObjectURL(u); };
-  return <div><h1 className="text-xl font-semibold">Save your recovery code</h1><p className="mt-1.5 text-sm text-muted-foreground">There is no email or phone on your account, so this code is the only way back in if you forget your password. It is shown once.</p>
+  return <div><h1 className="text-2xl font-semibold">Save your recovery code</h1><p className="mt-1.5 text-sm text-muted-foreground">There is no email or phone on your account, so this code is the only way back in if you forget your password. It is shown once.</p>
     <p data-testid="recovery-code" className="num my-5 select-all rounded-lg border bg-card px-4 py-4 text-center font-mono text-lg font-semibold tracking-wide">{code}</p>
     <div className="flex gap-2"><Button variant="outline" className="flex-1" onClick={async () => { try { await navigator.clipboard.writeText(code); setCopied(true); } catch { setCopied(false); } }}>{copied ? <Check /> : <Copy />}{copied ? "Copied" : "Copy"}</Button><Button variant="outline" className="flex-1" onClick={file}><Download />Download</Button></div>
     <label className="my-5 flex items-center gap-2.5 text-sm"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} className="size-4 accent-primary" />I have saved this code somewhere safe</label>
@@ -27,7 +27,7 @@ const Err = ({ save }: { save: ReturnType<typeof useSave> }) => save.error && !s
 export function LoginForm() {
   const save = useSave(), { v, set, bind } = useForm({ username: "", password: "", remember: true });
   return <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.run(() => signIn(v), () => go("/dashboard")); }}>
-    <h1 className="text-xl font-semibold">Log in</h1>
+    <div className="pb-2"><h1 className="text-2xl font-semibold">Welcome back</h1><p className="mt-1 text-sm text-muted-foreground">Log in with your username and password.</p></div>
     <Field label="Username">{(p) => <Input autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} {...p} {...bind("username")} />}</Field>
     <Field label="Password">{(p) => <PasswordInput autoComplete="current-password" {...p} {...bind("password")} />}</Field>
     <div className="flex items-center justify-between text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={v.remember} onChange={(e) => set({ remember: e.target.checked })} className="size-4 accent-primary" />Remember me</label><Link href="/recover" className="font-medium text-primary hover:underline">Forgot password?</Link></div>
@@ -38,7 +38,7 @@ export function SignupForm() {
   const save = useSave(), { v, bind } = useForm({ username: "", password: "", confirm: "" }), [code, setCode] = useState("");
   if (code) return <RecoveryCode code={code} username={v.username} cta="Continue to dashboard" onDone={() => go("/dashboard")} />;
   return <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.run(() => signUp(v), (d) => setCode(d.code)); }}>
-    <div><h1 className="text-xl font-semibold">Create your account</h1><p className="mt-1 text-sm text-muted-foreground">A username and password are all you need.</p></div>
+    <div><h1 className="text-2xl font-semibold">Create your account</h1><p className="mt-1 text-sm text-muted-foreground">A username and password are all you need.</p></div>
     <Field label="Username" hint="3 to 24 letters, numbers or underscores" error={save.err("username")}>{(p) => <Input autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} {...p} {...bind("username")} />}</Field>
     <Field label="Password" hint="At least 8 characters, with a letter and a number" error={save.err("password")}>{(p) => <PasswordInput autoComplete="new-password" {...p} {...bind("password")} />}</Field>
     <Field label="Confirm password" error={save.err("confirm")}>{(p) => <PasswordInput autoComplete="new-password" {...p} {...bind("confirm")} />}</Field>
@@ -49,7 +49,7 @@ export function RecoverForm() {
   const save = useSave(), { v, bind } = useForm({ username: "", code: "", password: "", confirm: "" }), [code, setCode] = useState("");
   if (code) return <RecoveryCode code={code} username={v.username} cta="Go to log in" onDone={() => go("/login")} />;
   return <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.run(() => recoverAccount(v), (d) => setCode(d.code)); }}>
-    <div><h1 className="text-xl font-semibold">Reset your password</h1><p className="mt-1 text-sm text-muted-foreground">Use the recovery code you saved when you signed up. You will be logged out on every device.</p></div>
+    <div><h1 className="text-2xl font-semibold">Reset your password</h1><p className="mt-1 text-sm text-muted-foreground">Use the recovery code you saved when you signed up. You will be logged out on every device.</p></div>
     <Field label="Username">{(p) => <Input autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} {...p} {...bind("username")} />}</Field>
     <Field label="Recovery code">{(p) => <Input autoComplete="off" autoCapitalize="characters" spellCheck={false} className="font-mono" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" {...p} {...bind("code")} />}</Field>
     <Field label="New password" error={save.err("password")}>{(p) => <PasswordInput autoComplete="new-password" {...p} {...bind("password")} />}</Field>
